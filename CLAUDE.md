@@ -22,7 +22,7 @@ code --install-extension cheatsheets-0.2.0.vsix
 ```
 
 - Markdown is rendered by vendored marked (media/marked.cjs, MIT). Update it by copying lib/marked.cjs from the marked npm package.
-- The icon is drawn in images/icon-source.svg (granite #4a4f54, brass #b8860b to #e9c46a) and exported to images/icon.png at 128px.
+- The icons come unchanged from the Cheatsheets kit in oat-assets (brand/cheatsheets/exports): vscode-marketplace-icon-128.png is images/icon.png and vscode-view-icon.svg is media/icon.svg. Change them in the kit, then copy again (oat-standards standards/repo-branding.md).
 - README images must use absolute raw.githubusercontent.com URLs so they show on the Marketplace.
 
 ## Deploy
