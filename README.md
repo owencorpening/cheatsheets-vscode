@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/owencorpening/cheatsheets-vscode/master/brand/banner/cheatsheets-readme-1280x320-dark.png">
+  <img src="https://raw.githubusercontent.com/owencorpening/cheatsheets-vscode/master/brand/banner/cheatsheets-readme-1280x320.png" alt="Cheatsheets: Your own Markdown and HTML cheatsheets, in VS Code's sidebar." width="100%">
+</picture>
+
 # Cheatsheets
 
 Keep your own reference notes open while you code. Cheatsheets shows the Markdown and HTML files from a folder you choose in VS Code's secondary sidebar: the list on the left, the sheet on the right. One shortcut shows it and hides it.
