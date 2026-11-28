@@ -1,4 +1,11 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/owencorpening/cheatsheets-vscode/master/brand/banner/cheatsheets-readme-1280x320-dark.png">
+  <img src="https://raw.githubusercontent.com/owencorpening/cheatsheets-vscode/master/brand/banner/cheatsheets-readme-1280x320.png" alt="Cheatsheets: Your own Markdown and HTML cheatsheets, in VS Code's sidebar." width="100%">
+</picture>
+
 # Cheatsheets
+
+[![license](https://img.shields.io/github/license/owencorpening/cheatsheets-vscode)](https://github.com/owencorpening/cheatsheets-vscode/blob/master/LICENSE)
 
 Keep your own reference notes open while you code. Cheatsheets shows the Markdown and HTML files from a folder you choose in VS Code's secondary sidebar: the list on the left, the sheet on the right. One shortcut shows it and hides it.
 
@@ -54,4 +61,8 @@ code --install-extension cheatsheets-0.2.0.vsix
 
 ---
 
-Free and open source (MIT) from [Owen's Applied Thinking](https://owensappliedthinking.com/).
+Free and open source (MIT). Brand art in `brand/` is not covered by this licence; see `brand/license.txt`.
+
+---
+
+<sub>**AN OAT TOOL** from [Owen's Applied Thinking](https://owensappliedthinking.com/): *Where reasoning meets the real world.*</sub>
