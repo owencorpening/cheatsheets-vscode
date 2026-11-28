@@ -1,7 +1,6 @@
 .git/**
 .gitignore
 test/**
-images/icon-source.svg
 deploy.sh
 CLAUDE.md
 AGENTS.md
