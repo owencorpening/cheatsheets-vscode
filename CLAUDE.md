@@ -1,9 +1,9 @@
 # CLAUDE.md — cheatsheets-vscode
 
 ## Status
-- **State:** 0.2.0 is Marketplace-ready (icon, license, README, metadata, fixes).
-- **Next action:** Owen creates the Marketplace publisher `owencorpening`, then publishes cheatsheets-0.2.0.vsix.
-- **Last updated:** 2026-11-23
+- **State:** 0.2.0 is Marketplace-ready (icon, license, README, metadata, fixes). CI and a tag-driven release workflow are in .github/workflows.
+- **Next action:** Owen sets up Trusted Publishing for this repo on the Marketplace, makes the Open VSX namespace and OVSX_PAT secret, then pushes tag v0.2.0. Plan: the "Cheatsheets product plan" Claude Doc.
+- **Last updated:** 2026-11-29
 
 ## What this is
 
@@ -30,6 +30,18 @@ code --install-extension cheatsheets-0.2.0.vsix
 ```bash
 bash deploy.sh
 ```
+
+## Release
+
+Pushing a tag `v<version>` runs .github/workflows/release.yml: it checks the tag against package.json, runs the tests, builds one .vsix and publishes it to the Visual Studio Marketplace and Open VSX. Nothing else publishes.
+
+1. Bump `version` in package.json and add a CHANGELOG.md entry; merge to master.
+2. `git tag v0.2.0 && git push origin v0.2.0`
+
+One-time setup, all Owen's:
+- Marketplace: add a trusted publisher on publisher `owencorpening` for repository owencorpening/cheatsheets-vscode, workflow release.yml (same as Draftsman).
+- Open VSX: the `owencorpening` namespace, and an `OVSX_PAT` repository secret for the first release. After it, register the trusted publisher on open-vsx.org (owencorpening.cheatsheets, this repo, release.yml) and delete the secret.
+- Optional: a `PRIVATE_NAMES` repository secret (one pattern per line) turns on scripts/check-private-names.sh in CI and release.
 
 ## Repo
 - owencorpening/cheatsheets-vscode
