@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test and package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # The tests need no install: plain Node and a small VS Code stand-in.
+      - run: npm test
+      # Build the .vsix the same way the release does, so a packaging problem
+      # shows up here and not on release day. vsce is pinned.
+      - name: Package
+        run: npx --yes @vscode/vsce@4.1.1 package --out cheatsheets.vsix
+      - name: List what the package ships
+        run: npx --yes @vscode/vsce@4.1.1 ls
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cheatsheets-vsix
+          path: cheatsheets.vsix
+
+  private-names:
+    name: Private names check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history, so every commit message is checked too.
+          fetch-depth: 0
+      # Runs once the PRIVATE_NAMES repository secret is set. Until then it
+      # says so and passes, so CI isn't red for a missing secret.
+      - name: Check for private names
+        env:
+          PRIVATE_NAMES: ${{ secrets.PRIVATE_NAMES }}
+        run: |
+          if [ -z "$PRIVATE_NAMES" ]; then
+            echo "::notice::PRIVATE_NAMES secret is not set, so the private names check was skipped."
+            exit 0
+          fi
+          scripts/check-private-names.sh

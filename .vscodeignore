@@ -1,9 +1,17 @@
 .git/**
+.github/**
 .gitignore
 test/**
+scripts/**
 deploy.sh
 CLAUDE.md
 AGENTS.md
 **/*.vsix
 **/*.map
 node_modules/**
+# The README shows the banner and screenshot from GitHub by absolute URL, so
+# the package doesn't need its own copies. brand/license.txt stays: it covers
+# the icons the package does ship.
+brand/banner/**
+brand/notes.txt
+images/screenshot.png
