@@ -10,8 +10,9 @@ AGENTS.md
 **/*.map
 node_modules/**
 # The README shows the banner and screenshot from GitHub by absolute URL, so
-# the package doesn't need its own copies. brand/license.txt stays: it covers
-# the icons the package does ship.
-brand/banner/**
-brand/notes.txt
+# the package doesn't need its own copies. The brand kit's license.txt and
+# notes.txt stay in the repo, unchanged from the kit, but not in the package:
+# both name private repos. The README still says the brand art isn't under
+# the code licence.
+brand/**
 images/screenshot.png
