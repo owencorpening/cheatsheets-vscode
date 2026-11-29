@@ -55,3 +55,9 @@ Drawn in code by the brand kit (project files brand/brand-kit/; belongs in oat-t
     python3 motion.py BRANDDIR BRANDDIR cheatsheets   motion/ (needs numpy, scipy, Pillow, ffmpeg)
 Lettering is Source Serif 4 SemiBold and Inter, converted to outlines.
 Made 2026-11-27.
+
+NEON
+----
+Since 2026-11-29 the PNGs in this folder are the neon versions, copied from
+oat-assets brand/cheatsheets/neon/ (same paths). The originals are still in oat-assets
+under brand/cheatsheets/; palette and coverage are in oat-assets brand/neon-preview/README.md.
