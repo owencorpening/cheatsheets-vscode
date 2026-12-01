@@ -40,7 +40,8 @@ Pushing a tag `v<version>` runs .github/workflows/release.yml: it checks the tag
 
 One-time setup, all Owen's:
 - Marketplace: add a trusted publisher on publisher `owencorpening` for repository owencorpening/cheatsheets-vscode, workflow release.yml (same as Draftsman).
-- Open VSX: the `owencorpening` namespace, and an `OVSX_PAT` repository secret for the first release. After it, register the trusted publisher on open-vsx.org (owencorpening.cheatsheets, this repo, release.yml) and delete the secret.
+- Open VSX: the `owencorpening` namespace, and an `OVSX_PAT` repository secret for the first release. After it, register the trusted publisher on open-vsx.org (owencorpening.oat-cheatsheets, this repo, release.yml) and delete the secret.
+- The extension ID is `owencorpening.oat-cheatsheets`: the Marketplace refuses a new extension whose `name` another publisher already uses, and `CrazyCheatsheets.cheatsheets` has `cheatsheets` (v0.2.0's first release failed on it, 2026-12-01). The display name is OAT Cheatsheets; inside VS Code it's still Cheatsheets.
 - Optional: a `PRIVATE_NAMES` repository secret (one pattern per line) turns on scripts/check-private-names.sh in CI and release.
 
 ## Repo
