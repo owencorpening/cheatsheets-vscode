@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Git — Cyberpunk</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700&display=swap');
+  :root {
+    --mg: #ff00ff;
+    --cy: #00ffff;
+    --ye: #ffff00;
+    --bg: #0a0010;
+    --bg2: #0f0020;
+    --dim: #1a0035;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--cy);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    padding: 12px;
+    line-height: 1.5;
+  }
+  h1 {
+    font-family: 'Orbitron', monospace;
+    font-size: 16px;
+    color: var(--mg);
+    text-transform: uppercase;
+    letter-spacing: 4px;
+    border-bottom: 1px solid var(--mg);
+    padding-bottom: 6px;
+    margin-bottom: 14px;
+  }
+  h1 span { color: var(--cy); }
+  h2 {
+    font-family: 'Orbitron', monospace;
+    font-size: 10px;
+    color: var(--ye);
+    text-transform: uppercase;
+    letter-spacing: 3px;
+    margin: 16px 0 6px;
+    padding: 3px 8px;
+    background: var(--dim);
+    border-left: 3px solid var(--ye);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    gap: 2px 10px;
+    margin-bottom: 2px;
+  }
+  .cmd {
+    color: var(--mg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .desc { color: #aaa; }
+  .tag {
+    display: inline-block;
+    font-size: 9px;
+    padding: 1px 5px;
+    border-radius: 2px;
+    margin-bottom: 2px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .tag-d { background: #001a1a; color: var(--cy); border: 1px solid var(--cy); }
+  .tag-w { background: #1a1000; color: var(--ye); border: 1px solid var(--ye); }
+  .tag-r { background: #1a0010; color: var(--mg); border: 1px solid var(--mg); }
+  .divider { border: none; border-top: 1px solid var(--dim); margin: 8px 0; }
+  .scanline {
+    font-size: 9px;
+    color: #330055;
+    text-align: center;
+    margin-top: 16px;
+    letter-spacing: 2px;
+  }
+</style>
+</head>
+<body>
+<h1>GIT <span>//</span> CHEATSHEET</h1>
+
+<span class="tag tag-d">INIT</span>
+<div class="row"><span class="cmd">git init</span><span class="desc">init repo</span></div>
+<div class="row"><span class="cmd">git clone &lt;url&gt;</span><span class="desc">clone remote</span></div>
+<div class="row"><span class="cmd">git clone --depth 1</span><span class="desc">shallow clone</span></div>
+
+<h2>// staging</h2>
+<div class="row"><span class="cmd">git status</span><span class="desc">show changes</span></div>
+<div class="row"><span class="cmd">git add .</span><span class="desc">stage all</span></div>
+<div class="row"><span class="cmd">git add -p</span><span class="desc">stage hunks</span></div>
+<div class="row"><span class="cmd">git restore &lt;file&gt;</span><span class="desc">discard changes</span></div>
+<div class="row"><span class="cmd">git diff</span><span class="desc">unstaged diff</span></div>
+<div class="row"><span class="cmd">git diff --staged</span><span class="desc">staged diff</span></div>
+
+<h2>// commit</h2>
+<div class="row"><span class="cmd">git commit -m "msg"</span><span class="desc">commit</span></div>
+<div class="row"><span class="cmd">git commit --amend</span><span class="desc">edit last commit</span></div>
+<div class="row"><span class="cmd">git log --oneline</span><span class="desc">compact log</span></div>
+<div class="row"><span class="cmd">git log --graph</span><span class="desc">branch graph</span></div>
+
+<h2>// branch</h2>
+<div class="row"><span class="cmd">git branch</span><span class="desc">list branches</span></div>
+<div class="row"><span class="cmd">git branch &lt;name&gt;</span><span class="desc">new branch</span></div>
+<div class="row"><span class="cmd">git switch &lt;name&gt;</span><span class="desc">switch branch</span></div>
+<div class="row"><span class="cmd">git switch -c &lt;name&gt;</span><span class="desc">create + switch</span></div>
+<div class="row"><span class="cmd">git branch -d &lt;name&gt;</span><span class="desc">delete branch</span></div>
+<div class="row"><span class="cmd">git merge &lt;name&gt;</span><span class="desc">merge into HEAD</span></div>
+<div class="row"><span class="cmd">git rebase &lt;name&gt;</span><span class="desc">rebase onto</span></div>
+
+<h2>// remote</h2>
+<div class="row"><span class="cmd">git remote -v</span><span class="desc">list remotes</span></div>
+<div class="row"><span class="cmd">git fetch</span><span class="desc">fetch all</span></div>
+<div class="row"><span class="cmd">git pull</span><span class="desc">fetch + merge</span></div>
+<div class="row"><span class="cmd">git push</span><span class="desc">push branch</span></div>
+<div class="row"><span class="cmd">git push -u origin &lt;b&gt;</span><span class="desc">push + track</span></div>
+
+<h2>// undo</h2>
+<span class="tag tag-w">caution</span>
+<div class="row"><span class="cmd">git reset HEAD~1</span><span class="desc">undo last commit</span></div>
+<div class="row"><span class="cmd">git reset --hard</span><span class="desc">nuke changes</span></div>
+<div class="row"><span class="cmd">git revert &lt;sha&gt;</span><span class="desc">safe undo</span></div>
+<div class="row"><span class="cmd">git stash</span><span class="desc">stash changes</span></div>
+<div class="row"><span class="cmd">git stash pop</span><span class="desc">restore stash</span></div>
+
+<h2>// tags</h2>
+<div class="row"><span class="cmd">git tag v1.0</span><span class="desc">lightweight tag</span></div>
+<div class="row"><span class="cmd">git tag -a v1.0 -m</span><span class="desc">annotated tag</span></div>
+<div class="row"><span class="cmd">git push --tags</span><span class="desc">push all tags</span></div>
+
+<p class="scanline">// SYSTEM NOMINAL // GIT v2 // OWEN CORPENING //</p>
+</body>
+</html>

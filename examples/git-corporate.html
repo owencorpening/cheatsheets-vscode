@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Git — Corporate</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #ffffff;
+    color: #1a1a2e;
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .header {
+    background: #1a1a2e;
+    color: white;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .logo {
+    width: 28px; height: 28px;
+    background: #e85d2a;
+    border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 600; font-size: 13px; color: white;
+    flex-shrink: 0;
+  }
+  .header-text h1 { font-size: 13px; font-weight: 600; letter-spacing: 0.5px; }
+  .header-text p { font-size: 9px; color: #8899aa; letter-spacing: 1px; text-transform: uppercase; margin-top: 1px; }
+  .body { padding: 10px 14px; }
+  .section { margin-bottom: 12px; }
+  .section-title {
+    font-size: 9px;
+    font-weight: 600;
+    color: #8899aa;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #eef0f2;
+    margin-bottom: 4px;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0,1.3fr) minmax(0,1fr);
+    gap: 0 8px;
+    padding: 3px 0;
+    border-bottom: 1px solid #f5f6f7;
+  }
+  .row:last-child { border-bottom: none; }
+  .cmd {
+    font-family: 'Courier New', monospace;
+    font-size: 10px;
+    color: #1a1a2e;
+    font-weight: 500;
+  }
+  .desc { color: #667788; font-size: 10px; }
+  .badge {
+    display: inline-block;
+    font-size: 8px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 3px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 4px;
+  }
+  .badge-warn { background: #fff3e0; color: #b45309; }
+  .warn .cmd { color: #b45309; }
+  .footer {
+    background: #f8f9fa;
+    border-top: 1px solid #eef0f2;
+    padding: 6px 14px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    color: #aab;
+    letter-spacing: 0.5px;
+  }
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="logo">G</div>
+  <div class="header-text">
+    <h1>Git Quick Reference</h1>
+    <p>Version Control · Field Guide</p>
+  </div>
+</div>
+<div class="body">
+
+<div class="section">
+  <div class="section-title">Initialize</div>
+  <div class="row"><span class="cmd">git init</span><span class="desc">Initialize repo</span></div>
+  <div class="row"><span class="cmd">git clone &lt;url&gt;</span><span class="desc">Clone remote</span></div>
+  <div class="row"><span class="cmd">git clone --depth 1</span><span class="desc">Shallow clone</span></div>
+</div>
+
+<div class="section">
+  <div class="section-title">Staging</div>
+  <div class="row"><span class="cmd">git status</span><span class="desc">Show changes</span></div>
+  <div class="row"><span class="cmd">git add .</span><span class="desc">Stage all</span></div>
+  <div class="row"><span class="cmd">git add -p</span><span class="desc">Stage by hunk</span></div>
+  <div class="row"><span class="cmd">git restore &lt;file&gt;</span><span class="desc">Discard changes</span></div>
+  <div class="row"><span class="cmd">git diff</span><span class="desc">Unstaged diff</span></div>
+  <div class="row"><span class="cmd">git diff --staged</span><span class="desc">Staged diff</span></div>
+</div>
+
+<div class="section">
+  <div class="section-title">Commit</div>
+  <div class="row"><span class="cmd">git commit -m "msg"</span><span class="desc">Commit</span></div>
+  <div class="row"><span class="cmd">git commit --amend</span><span class="desc">Edit last commit</span></div>
+  <div class="row"><span class="cmd">git log --oneline</span><span class="desc">Compact log</span></div>
+  <div class="row"><span class="cmd">git log --graph</span><span class="desc">Branch graph</span></div>
+</div>
+
+<div class="section">
+  <div class="section-title">Branch</div>
+  <div class="row"><span class="cmd">git branch</span><span class="desc">List branches</span></div>
+  <div class="row"><span class="cmd">git branch &lt;name&gt;</span><span class="desc">Create branch</span></div>
+  <div class="row"><span class="cmd">git switch &lt;name&gt;</span><span class="desc">Switch branch</span></div>
+  <div class="row"><span class="cmd">git switch -c &lt;name&gt;</span><span class="desc">Create + switch</span></div>
+  <div class="row"><span class="cmd">git branch -d &lt;name&gt;</span><span class="desc">Delete branch</span></div>
+  <div class="row"><span class="cmd">git merge &lt;name&gt;</span><span class="desc">Merge into HEAD</span></div>
+  <div class="row"><span class="cmd">git rebase &lt;name&gt;</span><span class="desc">Rebase onto</span></div>
+</div>
+
+<div class="section">
+  <div class="section-title">Remote</div>
+  <div class="row"><span class="cmd">git remote -v</span><span class="desc">List remotes</span></div>
+  <div class="row"><span class="cmd">git fetch</span><span class="desc">Fetch all</span></div>
+  <div class="row"><span class="cmd">git pull</span><span class="desc">Fetch + merge</span></div>
+  <div class="row"><span class="cmd">git push</span><span class="desc">Push branch</span></div>
+  <div class="row"><span class="cmd">git push -u origin &lt;b&gt;</span><span class="desc">Push + track</span></div>
+</div>
+
+<div class="section">
+  <div class="section-title">Undo</div>
+  <span class="badge badge-warn">Destructive</span>
+  <div class="row warn"><span class="cmd">git reset HEAD~1</span><span class="desc">Undo last commit</span></div>
+  <div class="row warn"><span class="cmd">git reset --hard</span><span class="desc">Nuke changes</span></div>
+  <div class="row"><span class="cmd">git revert &lt;sha&gt;</span><span class="desc">Safe undo</span></div>
+  <div class="row"><span class="cmd">git stash</span><span class="desc">Stash changes</span></div>
+  <div class="row"><span class="cmd">git stash pop</span><span class="desc">Restore stash</span></div>
+</div>
+
+<div class="section">
+  <div class="section-title">Tags</div>
+  <div class="row"><span class="cmd">git tag v1.0</span><span class="desc">Lightweight tag</span></div>
+  <div class="row"><span class="cmd">git tag -a v1.0 -m</span><span class="desc">Annotated tag</span></div>
+  <div class="row"><span class="cmd">git push --tags</span><span class="desc">Push all tags</span></div>
+</div>
+
+</div>
+<div class="footer">
+  <span>Cheatsheets Extension</span>
+  <span>Owen Corpening</span>
+  <span>git v2</span>
+</div>
+</body>
+</html>

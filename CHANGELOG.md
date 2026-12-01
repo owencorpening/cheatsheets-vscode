@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- An `examples` folder on GitHub with four styled HTML sheets: git in corporate, cyberpunk and mecha looks, and VS Code shortcuts in neon. Linked from the README; not in the package.
+
 ## 0.2.0
 
 - New shortcut: **Ctrl+Alt+C** (Mac: **Ctrl+Cmd+C**) shows the Cheatsheets panel, or hides the sidebar if it's already showing. The old Ctrl+Shift+C clashed with VS Code's "Open New External Terminal".
