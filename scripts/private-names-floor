@@ -1,0 +1,4 @@
+# Commit messages up to and including this commit are not checked by
+# scripts/check-private-names.sh. They were reviewed on 2026-12-01; one names a
+# private repo and can only be changed by rewriting published history.
+127710a58dcd461b3fdf160df7ec5c1dae9bf7c2

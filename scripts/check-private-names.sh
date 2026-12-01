@@ -6,7 +6,10 @@
 # set from a CI secret or your own shell, never in this repo, which is public.
 #
 # Checked: the contents and paths of every file git tracks or would track
-# (anything not ignored), and every commit message on the current branch.
+# (anything not ignored), and every commit message on the current branch
+# after the floor commit named in scripts/private-names-floor, if that file
+# exists. A commit message can't be changed without rewriting published
+# history, so commits up to the floor were reviewed once and are skipped.
 #
 # Output says where a match is, never what matched: CI logs of a public repo
 # are public too.
@@ -61,13 +64,24 @@ while IFS= read -r -d '' file; do
   fi
 done < <(git ls-files -z --cached --others --exclude-standard)
 
-# Commit messages on this branch.
+# Commit messages on this branch, after the floor commit if there is one.
+range=(HEAD)
+floor_file="scripts/private-names-floor"
+if [[ -f "$floor_file" ]]; then
+  floor="$(grep -v '^#' "$floor_file" | tr -d '[:space:]')"
+  if ! git rev-parse -q --verify "${floor}^{commit}" > /dev/null || ! git merge-base --is-ancestor "$floor" HEAD 2>/dev/null; then
+    echo "check-private-names: the floor commit in $floor_file isn't in this branch's history (a shallow clone, or history was rewritten)." >&2
+    exit 2
+  fi
+  range=(HEAD "^$floor")
+  echo "check-private-names: commit messages up to ${floor:0:12} are skipped (see $floor_file)"
+fi
 if git rev-parse -q --verify HEAD > /dev/null; then
   while IFS= read -r sha; do
     if git log -1 --format=%B "$sha" | grep -E -i -q -f "$patterns"; then
       report "commit ${sha:0:12}: message"
     fi
-  done < <(git rev-list HEAD)
+  done < <(git rev-list "${range[@]}")
 fi
 
 if [[ $found -gt 0 ]]; then
