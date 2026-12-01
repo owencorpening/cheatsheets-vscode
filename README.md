@@ -21,7 +21,7 @@ Keep your own reference notes open while you code. Cheatsheets shows the Markdow
 
 ## Get started
 
-1. Install **Cheatsheets** from the Extensions view (search "Cheatsheets" by owencorpening).
+1. Install **OAT Cheatsheets** from the Extensions view (search "OAT Cheatsheets", by owencorpening).
 2. Open Settings (`Ctrl+,`, Mac `Cmd+,`), search for **cheatsheets**, and set **Cheatsheets: Folder** to your cheatsheets folder, for example `C:\Users\you\cheatsheets` or `/home/you/cheatsheets`.
 3. Press **Ctrl+Alt+C** (Mac: **Ctrl+Cmd+C**) to open the panel.
 
