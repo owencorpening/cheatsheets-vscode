@@ -16,3 +16,5 @@ node_modules/**
 # the code licence.
 brand/**
 images/screenshot.png
+# Example sheets are on GitHub (README links them), not in the package.
+examples/**
