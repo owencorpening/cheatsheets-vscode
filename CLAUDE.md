@@ -1,9 +1,9 @@
 # CLAUDE.md — cheatsheets-vscode
 
 ## Status
-- **State:** 0.2.0 is Marketplace-ready (icon, license, README, metadata, fixes). CI and a tag-driven release workflow are in .github/workflows.
-- **Next action:** Owen sets up Trusted Publishing for this repo on the Marketplace, makes the Open VSX namespace and OVSX_PAT secret, then pushes tag v0.2.0. Plan: the "Cheatsheets product plan" Claude Doc.
-- **Last updated:** 2026-11-29
+- **State:** 0.2.0 is live on the VS Code Marketplace and Open VSX as owencorpening.oat-cheatsheets (display name "OAT Cheatsheets"). CI and a tag-driven release workflow are in .github/workflows.
+- **Next action:** Release cleanup is done. Both stores use trusted publishing: the Marketplace through vsce `--oidc`, and Open VSX through its trusted publisher (repo owencorpening/cheatsheets-vscode, workflow release.yml). The OVSX_PAT repo secret and the Open VSX token "Cheatsheets release" are deleted. The next release, 0.2.1, is the first Open VSX trusted-publishing run: check that its "Publish to Open VSX" step logs "No OVSX_PAT secret: publishing with Trusted Publishing" and succeeds. Plan: the "Cheatsheets product plan" Claude Doc.
+- **Last updated:** 2026-12-01
 
 ## What this is
 
