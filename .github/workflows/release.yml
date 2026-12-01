@@ -65,7 +65,7 @@ jobs:
       # Open VSX registers a trusted publisher only for an extension that
       # already has a version, so the first release uses the OVSX_PAT secret.
       # After it, register the trusted publisher on open-vsx.org
-      # (owencorpening.cheatsheets, repository owencorpening/cheatsheets-vscode,
+      # (owencorpening.oat-cheatsheets, repository owencorpening/cheatsheets-vscode,
       # workflow release.yml) and delete the secret: from then on this step
       # uses Trusted Publishing. An unset secret arrives as an empty string,
       # so OVSX_PAT is exported only when it has a value.
