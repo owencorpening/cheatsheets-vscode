@@ -8,7 +8,7 @@
 - Markdown now uses the full [marked](https://github.com/markedjs/marked) parser: tables, nested lists, task lists, and the rest of GitHub-flavored Markdown render properly.
 - Removed the extra "Open Preview to the Side" item that Cheatsheets added to every Markdown file's right-click menu.
 - File and folder names are escaped in the panel, and the panel only opens files that are in your cheatsheets folder.
-- Marketplace listing: icon, license, README, and this changelog.
+- Marketplace listing: icon, license, README, and this changelog. It's listed as **OAT Cheatsheets**, because another extension already uses the name "Cheatsheets" there. Inside VS Code the panel is still called Cheatsheets.
 
 ## 0.1.0
 
