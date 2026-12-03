@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - An `examples` folder on GitHub with four styled HTML sheets: git in corporate, cyberpunk and mecha looks, and VS Code shortcuts in neon. Linked from the README; not in the package.
 

@@ -18,3 +18,5 @@ brand/**
 images/screenshot.png
 # Example sheets are on GitHub (README links them), not in the package.
 examples/**
+# Local Claude Code settings (git-ignored, but vsce packages untracked files).
+.claude/**
