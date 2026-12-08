@@ -2,7 +2,7 @@
   "name": "oat-cheatsheets",
   "displayName": "OAT Cheatsheets",
   "description": "Keep your own Markdown and HTML cheatsheets open in the secondary sidebar while you code.",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "publisher": "owencorpening",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -17,6 +17,9 @@
   },
   "bugs": {
     "url": "https://github.com/owencorpening/cheatsheets-vscode/issues"
+  },
+  "sponsor": {
+    "url": "https://buymeacoffee.com/owencorpening"
   },
   "keywords": [
     "cheatsheet",

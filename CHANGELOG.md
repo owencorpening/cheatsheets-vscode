@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- A **Sponsor** button on the Marketplace page links to Buy Me a Coffee, for anyone who wants to support Cheatsheets. Nothing changes inside VS Code.
+
 ## 0.2.1
 
 - An `examples` folder on GitHub with four styled HTML sheets: git in corporate, cyberpunk and mecha looks, and VS Code shortcuts in neon. Linked from the README; not in the package.
