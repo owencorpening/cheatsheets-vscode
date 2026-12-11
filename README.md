@@ -47,6 +47,13 @@ If you leave the folder setting empty, Cheatsheets uses the folder you have open
 
 The [examples](https://github.com/owencorpening/cheatsheets-vscode/tree/master/examples) folder on GitHub has four styled HTML sheets to try or copy: the same git reference in three looks ([corporate](https://github.com/owencorpening/cheatsheets-vscode/blob/master/examples/git-corporate.html), [cyberpunk](https://github.com/owencorpening/cheatsheets-vscode/blob/master/examples/git-cyberpunk.html) and [mecha](https://github.com/owencorpening/cheatsheets-vscode/blob/master/examples/git-mecha.html)) and [VS Code shortcuts](https://github.com/owencorpening/cheatsheets-vscode/blob/master/examples/vscode-shortcuts-neon.html) in neon. Download them into your cheatsheets folder, or point **Cheatsheets: Folder** at a clone's `examples` folder. Each is a single file with no outside resources.
 
+## Alternatives
+
+- If you keep a single Markdown sheet, VS Code's built-in preview, opened to the side and locked, does the job with nothing to install.
+- If you want one HTML sheet on a key, simple-cheatsheet toggles a single HTML file.
+
+See [docs/competitors.md](https://github.com/owencorpening/cheatsheets-vscode/blob/master/docs/competitors.md) for a sourced comparison.
+
 ## Privacy
 
 Cheatsheets reads files only from the folder you choose. It collects nothing, sends nothing, and has no analytics. Checkbox state is kept by VS Code on your own machine.

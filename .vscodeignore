@@ -20,3 +20,4 @@ images/screenshot.png
 examples/**
 # Local Claude Code settings (git-ignored, but vsce packages untracked files).
 .claude/**
+docs/**
