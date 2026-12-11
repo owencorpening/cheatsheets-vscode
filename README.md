@@ -5,7 +5,7 @@
 
 # Cheatsheets
 
-[![CI](https://github.com/owencorpening/cheatsheets-vscode/actions/workflows/ci.yml/badge.svg)](https://github.com/owencorpening/cheatsheets-vscode/actions/workflows/ci.yml) [![license](https://img.shields.io/github/license/owencorpening/cheatsheets-vscode)](https://github.com/owencorpening/cheatsheets-vscode/blob/master/LICENSE)
+[![Open VSX](https://img.shields.io/open-vsx/v/owencorpening/oat-cheatsheets)](https://open-vsx.org/extension/owencorpening/oat-cheatsheets) [![tests](https://img.shields.io/github/actions/workflow/status/owencorpening/cheatsheets-vscode/ci.yml?label=tests)](https://github.com/owencorpening/cheatsheets-vscode/actions/workflows/ci.yml) [![license](https://img.shields.io/github/license/owencorpening/cheatsheets-vscode)](https://github.com/owencorpening/cheatsheets-vscode/blob/master/LICENSE) [![status](https://img.shields.io/badge/status-stable-green)](https://github.com/owencorpening/cheatsheets-vscode)
 
 Keep your own reference notes open while you code. Cheatsheets shows the Markdown and HTML files from a folder you choose in VS Code's secondary sidebar: the list on the left, the sheet on the right. One shortcut shows it and hides it.
 
