@@ -6,10 +6,9 @@
 # set from a CI secret or your own shell, never in this repo, which is public.
 #
 # Checked: the contents and paths of every file git tracks or would track
-# (anything not ignored), and every commit message on the current branch
-# after the floor commit named in scripts/private-names-floor, if that file
-# exists. A commit message can't be changed without rewriting published
-# history, so commits up to the floor were reviewed once and are skipped.
+# (anything not ignored), and the messages of new commits only (see "Commit
+# messages" below). Commits up to the floor named in scripts/private-names-floor,
+# if that file exists, are skipped too.
 #
 # Output says where a match is, never what matched: CI logs of a public repo
 # are public too.
@@ -64,8 +63,27 @@ while IFS= read -r -d '' file; do
   fi
 done < <(git ls-files -z --cached --others --exclude-standard)
 
-# Commit messages on this branch, after the floor commit if there is one.
+# Commit messages: only the new ones. A message can't be changed once it's
+# published, so a name that slipped through earlier would otherwise fail every
+# later run. "New" means:
+#   - PRIVATE_NAMES_SINCE set (CI does this): commits after that commit, e.g.
+#     the PR's base or the push's "before" commit
+#   - otherwise, commits not yet on the default branch (origin/HEAD)
+#   - PRIVATE_NAMES_ALL=1, or no origin/HEAD: every commit
 range=(HEAD)
+if [[ "${PRIVATE_NAMES_ALL:-}" != "1" ]]; then
+  if [[ -n "${PRIVATE_NAMES_SINCE:-}" ]]; then
+    if ! git rev-parse -q --verify "${PRIVATE_NAMES_SINCE}^{commit}" > /dev/null; then
+      echo "check-private-names: PRIVATE_NAMES_SINCE (${PRIVATE_NAMES_SINCE:0:12}) isn't a commit in this clone." >&2
+      exit 2
+    fi
+    range+=("^$PRIVATE_NAMES_SINCE")
+    echo "check-private-names: commit messages after ${PRIVATE_NAMES_SINCE:0:12} are checked"
+  elif base="$(git merge-base HEAD origin/HEAD 2>/dev/null)"; then
+    range+=("^$base")
+    echo "check-private-names: commit messages not yet on origin/HEAD are checked"
+  fi
+fi
 floor_file="scripts/private-names-floor"
 if [[ -f "$floor_file" ]]; then
   floor="$(grep -v '^#' "$floor_file" | tr -d '[:space:]')"
@@ -73,7 +91,7 @@ if [[ -f "$floor_file" ]]; then
     echo "check-private-names: the floor commit in $floor_file isn't in this branch's history (a shallow clone, or history was rewritten)." >&2
     exit 2
   fi
-  range=(HEAD "^$floor")
+  range+=("^$floor")
   echo "check-private-names: commit messages up to ${floor:0:12} are skipped (see $floor_file)"
 fi
 if git rev-parse -q --verify HEAD > /dev/null; then
