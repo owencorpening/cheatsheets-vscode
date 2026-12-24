@@ -1,6 +1,6 @@
 // Picks the sheet that goes with the file being edited.
 
-const { displayName } = require('./names');
+const { displayName, shortName } = require('./names');
 
 // Other names people give a sheet for a language, by VS Code language ID.
 const ALIASES = {
@@ -25,9 +25,9 @@ const ALIASES = {
   yaml: ['yml']
 };
 
-// "02-Python.md" is about "python".
+// "02-Python.md" is about "python", in any subfolder.
 function topic(file) {
-  return displayName(file).replace(/^\d+[-_. ]+/, '').toLowerCase();
+  return shortName(file).replace(/^\d+[-_. ]+/, '').toLowerCase();
 }
 
 // A pattern without a folder matches the file name anywhere, as in VS Code's own files.associations.
@@ -39,7 +39,12 @@ function toGlob(pattern) {
 // wins over sheet names. In it, a pattern wins over a language ID. `matchesGlob` tests the file's path.
 function sheetFor(files, languageId, map, matchesGlob) {
   const entries = Object.entries(map || {}).filter(([, sheet]) => typeof sheet === 'string');
-  const listed = sheet => files.find(f => f === sheet) || files.find(f => displayName(f) === sheet);
+  // A sheet is given by its path inside the folder, or by its file name alone; the file ending can be left out.
+  const listed = given => {
+    const sheet = files.includes(given) ? given : given.replace(/\\/g, '/').replace(/^\.\//, '');
+    return files.find(f => f === sheet) || files.find(f => displayName(f) === sheet)
+      || files.find(f => f.endsWith(`/${sheet}`)) || files.find(f => shortName(f) === sheet);
+  };
   const isPattern = key => /[.*?/{[]/.test(key);
   const mapped = [
     ...entries.filter(([key]) => isPattern(key) && matchesGlob(toGlob(key))),

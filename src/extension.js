@@ -4,7 +4,8 @@ const path = require('path');
 const { marked } = require('../media/marked.cjs');
 const { SEPARATOR, INLINE_TAGS, findAll, htmlToText, searchSheets } = require('./search');
 const { sheetFor } = require('./follow');
-const { displayName } = require('./names');
+const { canMatter, groupSheets, isInside, isSheet, listSheets } = require('./files');
+const { displayName, shortName } = require('./names');
 
 let panel = null;
 
@@ -83,6 +84,9 @@ class CheatsheetViewProvider {
     this._refreshTimer = null;
     this._query = '';
     this._texts = new Map();
+    // The sheets found by the last look through the folder, and the groups the user has closed.
+    this._listing = { folder: null, files: [] };
+    this._collapsed = new Set(storage.get('collapsedFolders', []));
     this._pendingFocus = null;
   }
 
@@ -102,15 +106,24 @@ class CheatsheetViewProvider {
     this._watcher = null;
     this._watchedFolder = folder;
     if (!folder) return;
-    const pattern = new vscode.RelativePattern(vscode.Uri.file(folder), '*.{md,html}');
+    // Everything, not only sheets: a subfolder that is renamed or deleted is reported by its own name alone.
+    const pattern = new vscode.RelativePattern(vscode.Uri.file(folder), '**');
     this._watcher = vscode.workspace.createFileSystemWatcher(pattern);
-    const later = () => {
+    let sheetChanged = false;
+    const later = uri => {
+      if (uri && !canMatter(folder, uri.fsPath)) return;
+      if (!uri || isSheet(uri.fsPath)) sheetChanged = true;
       clearTimeout(this._refreshTimer);
-      this._refreshTimer = setTimeout(() => this.refresh(), 300);
+      this._refreshTimer = setTimeout(() => {
+        // The panel is only redrawn when there is something new to show.
+        const before = this._getFiles(folder).join('\n');
+        if (sheetChanged || this._getFiles(folder, true).join('\n') !== before) this.refresh();
+        sheetChanged = false;
+      }, 300);
     };
     this._watcher.onDidCreate(later);
-    this._watcher.onDidChange(later);
     this._watcher.onDidDelete(later);
+    this._watcher.onDidChange(uri => { if (!uri || isSheet(uri.fsPath)) later(uri); });
   }
 
   resolveWebviewView(webviewView) {
@@ -120,12 +133,13 @@ class CheatsheetViewProvider {
     this._render();
 
     webviewView.webview.onDidReceiveMessage(msg => {
-      if (msg.command === 'load') {
+      if (msg.command === 'load' && this._canOpen(msg.file)) {
         this._active = msg.file;
         // With a pin on, it moves to the sheet picked by hand.
         if (this._pinned) this._setPinned(msg.file);
         this._renderFile(msg.file);
       }
+      if (msg.command === 'toggleGroup') this._setCollapsed(String(msg.dir), msg.collapsed === true);
       if (msg.command === 'togglePin') this.togglePin();
       if (msg.command === 'search') {
         this._query = String(msg.query || '');
@@ -240,20 +254,32 @@ class CheatsheetViewProvider {
     return ws && ws.length > 0 ? ws[0].uri.fsPath : null;
   }
 
-  _getFiles(folder) {
-    try {
-      return fs.readdirSync(folder)
-        .filter(f => f.endsWith('.md') || f.endsWith('.html'))
-        .sort();
-    } catch {
-      return [];
-    }
+  // The sheets in the folder. They are looked up again on every refresh, and the watcher causes one when they
+  // change, so typing a search or switching files doesn't read the whole folder each time.
+  _getFiles(folder, again = false) {
+    if (again || this._listing.folder !== folder) this._listing = { folder, files: listSheets(folder) };
+    return this._listing.files;
+  }
+
+  // Only files that are listed can be opened, and only while they really are inside the cheatsheets folder.
+  _canOpen(file) {
+    const folder = this._getFolder();
+    if (!folder || typeof file !== 'string') return false;
+    if (!this._getFiles(folder).includes(file) && !this._getFiles(folder, true).includes(file)) return false;
+    return isInside(folder, path.join(folder, file));
+  }
+
+  // Remember a closed group, also after VS Code restarts.
+  _setCollapsed(dir, collapsed) {
+    if (collapsed) this._collapsed.add(dir);
+    else this._collapsed.delete(dir);
+    this._storage.update('collapsedFolders', this._collapsed.size ? [...this._collapsed] : undefined);
   }
 
   _render() {
     const folder = this._getFolder();
     this._watch(folder);
-    const files = folder ? this._getFiles(folder) : [];
+    const files = folder ? this._getFiles(folder, true) : [];
     // Keep the open cheatsheet across refreshes; fall back to the first file.
     const active = files.includes(this._active) ? this._active : (files[0] || '');
     this._active = active || null;
@@ -266,11 +292,8 @@ class CheatsheetViewProvider {
   }
 
   _renderFile(filename) {
-    const folder = this._getFolder();
-    if (!folder || !filename) return;
-    // Only open files that are actually listed in the cheatsheets folder.
-    if (!this._getFiles(folder).includes(filename)) return;
-    const filepath = path.join(folder, filename);
+    if (!this._canOpen(filename)) return;
+    const filepath = path.join(this._getFolder(), filename);
     const content = this._parseFile(filepath);
     const isHtml = filename.endsWith('.html');
     this._view.webview.postMessage({ command: 'content', html: content, file: filename, isHtml });
@@ -293,9 +316,8 @@ class CheatsheetViewProvider {
         const { mtimeMs, size } = fs.statSync(filepath);
         const stamp = `${mtimeMs}:${size}`;
         const known = this._texts.get(filepath);
-        entry = known && known.stamp === stamp
-          ? known
-          : { stamp, text: htmlToText(this._toHtml(filepath, fs.readFileSync(filepath, 'utf8'))) };
+        if (known && known.stamp === stamp) entry = known;
+        else if (isInside(folder, filepath)) entry = { stamp, text: htmlToText(this._toHtml(filepath, fs.readFileSync(filepath, 'utf8'))) };
       } catch {
         // An unreadable sheet can still be found by its name.
       }
@@ -330,10 +352,19 @@ class CheatsheetViewProvider {
   }
 
   _getHtml(folder, files, activeFile, initialContent, initialIsHtml = false) {
-    const fileListItems = files.map(f => `
+    const listItems = ({ files: own, groups }) => own.map(f => `
       <li class="file-item ${f === activeFile ? 'active' : ''}" data-file="${escapeHtml(f)}" title="${escapeHtml(f)}">
-        ${escapeHtml(displayName(f))}
-      </li>`).join('');
+        ${escapeHtml(shortName(f))}
+      </li>`).join('') + groups.map(group => {
+      const open = !this._collapsed.has(group.dir);
+      return `
+      <li class="group">
+        <button class="group-name" aria-expanded="${open}" data-dir="${escapeHtml(group.dir)}" title="${escapeHtml(group.dir)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg><span>${escapeHtml(group.name)}</span></button>
+        <ul${open ? '' : ' hidden'}>${listItems(group)}
+        </ul>
+      </li>`;
+    }).join('');
+    const fileListItems = listItems(groupSheets(files));
 
     const noFolderMsg = !folder
       ? `<div class="empty"><p>No cheatsheets folder set.</p><button onclick="openSettings()">Set cheatsheets folder</button></div>`
@@ -431,6 +462,27 @@ class CheatsheetViewProvider {
     border-left-color: var(--vscode-focusBorder);
     opacity: 1;
   }
+  #sidebar .group ul { padding: 0 0 0 10px; }
+  .group-name {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    width: 100%;
+    padding: 6px 10px 6px 4px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+    color: var(--vscode-foreground);
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+  .group-name:hover { background: var(--vscode-list-hoverBackground); }
+  .group-name:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .group-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .group-name svg { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.4; }
+  .group-name[aria-expanded="true"] svg { transform: rotate(90deg); }
   .file-item.result { white-space: normal; }
   .file-item:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
   .result-name { font-weight: 600; overflow-wrap: anywhere; }
@@ -611,10 +663,20 @@ class CheatsheetViewProvider {
     vscode.postMessage({ command: 'load', file: active });
   }
 
+  // A heading is a button, so Enter and Space work too.
+  function toggleGroup(heading) {
+    const collapsed = heading.getAttribute('aria-expanded') === 'true';
+    heading.setAttribute('aria-expanded', String(!collapsed));
+    heading.nextElementSibling.hidden = collapsed;
+    vscode.postMessage({ command: 'toggleGroup', dir: heading.dataset.dir, collapsed });
+  }
+
   ['files', 'results'].forEach(id => {
     const list = byId(id);
     if (!list) return;
     list.addEventListener('click', e => {
+      const heading = e.target.closest('.group-name');
+      if (heading) return toggleGroup(heading);
       const item = e.target.closest('.file-item');
       if (item) openItem(item);
     });
