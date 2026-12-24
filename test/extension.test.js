@@ -22,7 +22,10 @@ function fakeStorage(values = {}) {
 
 function setup(files, config = {}, storage = fakeStorage()) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cheatsheets-'));
-  for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), body);
+  for (const [name, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), body);
+  }
   state.config = { folder: dir, ...config };
   state.workspaceFolders = null;
   state.executed = [];
@@ -505,4 +508,194 @@ test('turning the setting on follows the file already open', () => {
   state.configListeners.forEach(fn => fn({ affectsConfiguration: k => k === 'cheatsheets.followEditor' }));
   assert.match(view.webview.html, /class="file-item active" data-file="02-python\.md"/);
   assert.match(view.webview.html, /id="pin"/);
+});
+
+// ---- Subfolders ----
+
+const { MAX_DEPTH, listSheets } = require('../src/files');
+const { sheetFor } = require('../src/follow');
+
+const listedFiles = view => Array.from(view.webview.html.matchAll(/<li class="file-item[^>]* data-file="([^"]*)"/g), m => m[1]);
+const headings = view => Array.from(view.webview.html.matchAll(/<button class="group-name" aria-expanded="(\w+)" data-dir="([^"]*)"/g), m => [m[2], m[1]]);
+const uri = (...parts) => ({ fsPath: path.join(...parts) });
+const settled = () => new Promise(r => setTimeout(r, 400));
+
+// Links need a privilege on Windows that a test run may not have.
+function link(t, target, at, type) {
+  try {
+    fs.symlinkSync(target, at, type);
+    return true;
+  } catch (e) {
+    if (e.code !== 'EPERM') throw e;
+    t.skip('links are not allowed here');
+    return false;
+  }
+}
+
+test('subfolders are groups, after the top-level sheets', () => {
+  const { view } = setup({ 'z.md': 'z', 'work/git.md': 'g', 'work/api/rest.html': 'r', 'home/a.md': 'a', 'empty/notes.txt': 'x', 'a.md': 'a' });
+  assert.deepEqual(listedFiles(view), ['a.md', 'z.md', 'home/a.md', 'work/git.md', 'work/api/rest.html']);
+  assert.deepEqual(headings(view), [['home', 'true'], ['work', 'true'], ['work/api', 'true']]);
+  // The list shows the short name; the path is in the tooltip.
+  assert.match(view.webview.html, /title="work\/git\.md">\s*git\s*<\/li>/);
+});
+
+test('a flat folder has no headings, and its list is the same as before', () => {
+  const { view } = setup({ 'b.md': '# B', 'a.html': '<p>a</p>' });
+  assert.deepEqual(headings(view), []);
+  const list = view.webview.html.match(/<ul id="files">([\s\S]*?)<\/ul>/)[1];
+  assert.equal(list, `
+      <li class="file-item active" data-file="a.html" title="a.html">
+        a
+      </li>
+      <li class="file-item " data-file="b.md" title="b.md">
+        b
+      </li>`);
+});
+
+test('sheets with the same name in different folders open separately and keep separate state', () => {
+  const { view } = setup({ 'git.md': '# Top', 'work/git.md': '# Work', 'home/git.md': '# Home' });
+  for (const [file, title] of [['work/git.md', 'Work'], ['home/git.md', 'Home'], ['git.md', 'Top']]) {
+    view.send({ command: 'load', file });
+    // The panel keeps ticked boxes under this name, which for a top-level sheet is the file name as before.
+    assert.equal(view.posted.at(-1).file, file);
+    assert.match(view.posted.at(-1).html, new RegExp(`<h1>${title}</h1>`));
+  }
+});
+
+test('search covers subfolders and tells same-named sheets apart', () => {
+  const { view } = setup({ 'git.md': 'stash', 'work/git.md': 'stash', 'work/other.md': 'none' });
+  const { files, html } = searchFor(view, 'stash');
+  assert.deepEqual(files, ['git.md', 'work/git.md']);
+  assert.match(html, /<span class="result-name">work\/git<\/span>/);
+});
+
+test('a closed group stays closed after a refresh and a restart, and can be opened again', () => {
+  const files = { 'a.md': 'a', 'work/git.md': 'g', 'work/api/rest.md': 'r' };
+  const { view, storage } = setup(files);
+  view.send({ command: 'toggleGroup', dir: 'work', collapsed: true });
+  state.commands['cheatsheets.refresh']();
+  assert.deepEqual(headings(view), [['work', 'false'], ['work/api', 'true']]);
+  assert.match(view.webview.html, /data-dir="work"[\s\S]*?<\/button>\s*<ul hidden>/);
+  const restarted = setup(files, {}, storage);
+  assert.deepEqual(headings(restarted.view), [['work', 'false'], ['work/api', 'true']]);
+  restarted.view.send({ command: 'toggleGroup', dir: 'work', collapsed: false });
+  state.commands['cheatsheets.refresh']();
+  assert.deepEqual(headings(restarted.view)[0], ['work', 'true']);
+  assert.equal(storage.values.collapsedFolders, undefined);
+});
+
+test('hidden folders and node_modules are left out, and so is anything too deep', () => {
+  const deep = Array.from({ length: MAX_DEPTH }, (_, i) => `d${i}`).join('/');
+  const { view } = setup({ 'a.md': 'a', '.git/x.md': 'x', 'node_modules/p/README.md': 'x', 'w/node_modules/p.md': 'x', [`${deep}/in.md`]: 'in', [`${deep}/more/out.md`]: 'out' });
+  assert.deepEqual(listedFiles(view), ['a.md', `${deep}/in.md`]);
+});
+
+test('group names are escaped', { skip: process.platform === 'win32' }, () => {
+  const { view } = setup({ '<b>"x/a.md': 'a' });
+  assert.match(view.webview.html, /data-dir="&lt;b&gt;&quot;x"/);
+  assert.doesNotMatch(view.webview.html, /<b>"x/);
+});
+
+test('a loop of linked folders is not followed', t => {
+  const { dir, view } = setup({ 'a.md': 'a', 'work/git.md': 'g' });
+  if (!link(t, dir, path.join(dir, 'work', 'loop'), 'dir')) return;
+  link(t, path.join(dir, 'work'), path.join(dir, 'again'), 'dir');
+  state.commands['cheatsheets.refresh']();
+  assert.deepEqual(listedFiles(view), ['a.md', 'work/git.md']);
+  view.send({ command: 'load', file: 'work/loop/a.md' });
+  assert.equal(view.posted.length, 0);
+});
+
+test('nothing outside the folder can be listed or opened, by name or by link', t => {
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-'));
+  fs.writeFileSync(path.join(outside, 'secret.md'), 'SECRET');
+  const { dir, view } = setup({ 'a.md': 'a', 'work/git.md': 'g' });
+  const name = path.basename(outside);
+  for (const file of [`../${name}/secret.md`, `work/../../${name}/secret.md`, `..\\${name}\\secret.md`, path.join(outside, 'secret.md'),
+    'work/../a.md', './a.md', 'work\\git.md', 'work', '', null, 7, { a: 1 }, ['a.md']]) {
+    view.send({ command: 'load', file });
+    assert.equal(view.posted.length, 0, JSON.stringify(file));
+  }
+  if (!link(t, path.join(outside, 'secret.md'), path.join(dir, 'link.md'))) return;
+  link(t, outside, path.join(dir, 'linked'), 'dir');
+  link(t, path.join(dir, 'work', 'git.md'), path.join(dir, 'own.md'));
+  link(t, path.join(dir, 'gone.md'), path.join(dir, 'broken.md'));
+  state.commands['cheatsheets.refresh']();
+  assert.deepEqual(listedFiles(view), ['a.md', 'own.md', 'work/git.md'], 'a link to a sheet inside the folder still works');
+  for (const file of ['link.md', 'linked/secret.md']) view.send({ command: 'load', file });
+  assert.equal(view.posted.length, 0);
+
+  // A listed sheet swapped for a link afterwards, before the list is looked up again.
+  fs.rmSync(path.join(dir, 'work', 'git.md'));
+  link(t, path.join(outside, 'secret.md'), path.join(dir, 'work', 'git.md'));
+  view.send({ command: 'load', file: 'work/git.md' });
+  assert.equal(view.posted.length, 0);
+  assert.deepEqual(searchFor(view, 'SECRET').files, []);
+});
+
+test('adding, renaming or deleting a sheet or a whole subfolder updates the list', async () => {
+  const { dir, view } = setup({ 'a.md': 'a', 'work/git.md': 'g' });
+  const [watcher] = state.watchers;
+  assert.equal(watcher.pattern.pattern, '**');
+  fs.writeFileSync(path.join(dir, 'work', 'new.md'), 'n');
+  watcher.onDidCreate.fire(uri(dir, 'work', 'new.md'));
+  await settled();
+  assert.deepEqual(listedFiles(view), ['a.md', 'work/git.md', 'work/new.md']);
+  // A folder is reported by its own name only.
+  fs.renameSync(path.join(dir, 'work'), path.join(dir, 'job'));
+  watcher.onDidDelete.fire(uri(dir, 'work'));
+  watcher.onDidCreate.fire(uri(dir, 'job'));
+  await settled();
+  assert.deepEqual(listedFiles(view), ['a.md', 'job/git.md', 'job/new.md']);
+  fs.rmSync(path.join(dir, 'job'), { recursive: true });
+  watcher.onDidDelete.fire(uri(dir, 'job'));
+  await settled();
+  assert.deepEqual(listedFiles(view), ['a.md']);
+});
+
+test('other files coming and going do not redraw the panel', async () => {
+  const { dir, view } = setup({ 'a.md': 'a' });
+  const [watcher] = state.watchers;
+  view.webview.html = 'untouched';
+  fs.mkdirSync(path.join(dir, 'node_modules'));
+  fs.writeFileSync(path.join(dir, 'node_modules', 'x.md'), 'x');
+  watcher.onDidCreate.fire(uri(dir, 'node_modules', 'x.md'));
+  watcher.onDidCreate.fire(uri(dir, 'build.log'));
+  watcher.onDidChange.fire(uri(dir, 'build.log'));
+  await settled();
+  assert.equal(view.webview.html, 'untouched');
+  watcher.onDidChange.fire(uri(dir, 'a.md'));
+  await settled();
+  assert.match(view.webview.html, /data-file="a\.md"/);
+});
+
+test('following the editor finds sheets in subfolders, top level first', () => {
+  const none = () => false;
+  assert.equal(sheetFor(['work/python.md'], 'python', {}, none), 'work/python.md');
+  assert.equal(sheetFor(['02-python.md', 'work/python.md'], 'python', {}, none), '02-python.md');
+  const files = ['git.md', 'home/git.md', 'work/git.md'];
+  for (const [given, sheet] of [['work/git.md', 'work/git.md'], ['work/git', 'work/git.md'], ['work\\git.md', 'work/git.md'], ['git.md', 'git.md']]) {
+    assert.equal(sheetFor(files, 'x', { x: given }, none), sheet, given);
+  }
+  assert.equal(sheetFor(['home/tf.md'], 'x', { x: 'tf.md' }, none), 'home/tf.md');
+});
+
+test('1,000 sheets in 50 subfolders are listed quickly', t => {
+  const files = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`g${i % 50}/s${i}.md`, `# Sheet ${i}\n\nsome text`]));
+  const { dir, view } = setup(files);
+  assert.equal(listedFiles(view).length, 1000);
+  const time = (what, body) => {
+    const start = performance.now();
+    body();
+    const ms = performance.now() - start;
+    t.diagnostic(`${what}: ${ms.toFixed(1)} ms`);
+    // Far above what it takes, so a slow machine doesn't fail it.
+    assert.ok(ms < 5000, what);
+  };
+  time('look through the folder', () => listSheets(dir));
+  time('refresh the panel', () => state.commands['cheatsheets.refresh']());
+  time('first search', () => searchFor(view, 'Sheet 99'));
+  time('next search', () => searchFor(view, 'Sheet 999'));
+  time('open a sheet', () => view.send({ command: 'load', file: 'g7/s7.md' }));
 });
