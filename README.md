@@ -134,6 +134,19 @@ npx @vscode/vsce package # builds cheatsheets-<version>.vsix
 code --install-extension cheatsheets-0.2.0.vsix
 ```
 
+## Releasing
+
+For the maintainer. Entries for the next version go under "Unreleased" in `CHANGELOG.md`. Then:
+
+```bash
+bin/release 0.3.0 --dry-run   # try it: nothing is committed, pushed or merged
+bin/release 0.3.0
+```
+
+It refuses to start with uncommitted changes, off `master`, or if the version is already tagged. Then it bumps `package.json`, dates the changelog entry, runs the tests, builds the `.vsix` into `dist/`, checks what's inside, and merges the bump through a pull request. It works in a temporary copy, so if anything fails, your checkout is as it was. If it stops after the pull request is open, run it again and it carries on.
+
+It never publishes. It ends with a numbered list of the steps that are yours. The first is pushing the tag, and **that publishes at once** to the Visual Studio Marketplace and Open VSX.
+
 ---
 
 Free and open source (MIT). Brand art in `brand/` is not covered by this licence; see `brand/license.txt`.

@@ -35,8 +35,7 @@ bash deploy.sh
 
 Pushing a tag `v<version>` runs .github/workflows/release.yml: it checks the tag against package.json, runs the tests, builds one .vsix and publishes it to the Visual Studio Marketplace and Open VSX. Nothing else publishes.
 
-1. Bump `version` in package.json and add a CHANGELOG.md entry; merge to master.
-2. `git tag v0.2.0 && git push origin v0.2.0`
+To release, run `bin/release <version>` (README, "Releasing"). It does everything up to the tag; pushing the tag is Owen's. New entries go under "Unreleased" in CHANGELOG.md. A new file that ships must be added to `VSIX_FILES` in bin/release. The lower half of the script is the same in seven repos; change them together.
 
 One-time setup, all Owen's:
 - Marketplace: add a trusted publisher on publisher `owencorpening` for repository owencorpening/cheatsheets-vscode, workflow release.yml (same as Draftsman).
