@@ -14,7 +14,8 @@ const state = {
   terminal: null,
   newTerminals: [],
   warnings: [],
-  answer: undefined
+  answer: undefined,
+  editorListeners: []
 };
 
 function emitter() {
@@ -56,7 +57,16 @@ const vscode = {
   env: { clipboard: { writeText(text) { state.clipboard = text; return Promise.resolve(); } } },
   Uri: { file: p => ({ fsPath: p, scheme: 'file' }) },
   RelativePattern: class { constructor(base, pattern) { this.base = base; this.pattern = pattern; } },
+  languages: {
+    // Enough of VS Code's glob matching for the tests: ** crosses folders, * doesn't.
+    match({ pattern }, document) {
+      const source = pattern.replace(/[.+^$()|[\]\\]/g, '\\$&')
+        .replace(/\*\*\/|\*/g, m => (m === '*' ? '[^/]*' : '(?:.*/)?'));
+      return new RegExp(`^${source}$`).test(document.uri.fsPath) ? 10 : 0;
+    }
+  },
   window: {
+    onDidChangeActiveTextEditor(fn) { state.editorListeners.push(fn); return { dispose() {} }; },
     get activeTextEditor() { return state.editor || undefined; },
     get activeTerminal() { return state.terminal || undefined; },
     createTerminal() { const t = fakeTerminal(); state.newTerminals.push(t); return t; },

@@ -7,20 +7,33 @@ const vm = require('vm');
 const { state, fakeView, fakeEditor, fakeTerminal } = require('./vscode-mock');
 const ext = require('../src/extension');
 
-function setup(files) {
+// Stands in for VS Code's per-workspace storage.
+function fakeStorage(values = {}) {
+  return {
+    values,
+    get: (key, fallback) => (key in values ? values[key] : fallback),
+    update(key, value) {
+      if (value === undefined) delete values[key];
+      else values[key] = value;
+      return Promise.resolve();
+    }
+  };
+}
+
+function setup(files, config = {}, storage = fakeStorage()) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cheatsheets-'));
   for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), body);
-  state.config = { folder: dir };
+  state.config = { folder: dir, ...config };
   state.workspaceFolders = null;
   state.executed = [];
   state.watchers = [];
   state.configListeners = [];
-  Object.assign(state, { clipboard: '', editor: null, terminal: null, newTerminals: [], warnings: [], answer: undefined });
-  const context = { extensionUri: { fsPath: path.join(__dirname, '..') }, subscriptions: [] };
+  Object.assign(state, { clipboard: '', editor: null, terminal: null, newTerminals: [], warnings: [], answer: undefined, editorListeners: [] });
+  const context = { extensionUri: { fsPath: path.join(__dirname, '..') }, subscriptions: [], workspaceState: storage };
   ext.activate(context);
   const view = fakeView();
   state.provider.resolveWebviewView(view);
-  return { dir, view, context };
+  return { dir, view, context, storage };
 }
 
 test('lists .md and .html files in order and shows the first one', () => {
@@ -226,7 +239,7 @@ test('the search and find commands focus their boxes, also when the panel was no
   await state.commands['cheatsheets.find']();
   assert.deepEqual(view.posted.at(-1), { command: 'openFind' });
 
-  ext.activate({ extensionUri: {}, subscriptions: [] });
+  ext.activate({ extensionUri: {}, subscriptions: [], workspaceState: fakeStorage() });
   await state.commands['cheatsheets.search']();
   const late = fakeView();
   state.provider.resolveWebviewView(late);
@@ -338,4 +351,130 @@ test('HTML sheets are shown as they were, in their own frame', () => {
   assert.match(view.webview.html, /<iframe srcdoc="<pre><code>ls<\/code><\/pre>"/);
   assert.match(view.webview.html, /let activeIsHtml = true;/);
   assert.match(view.webview.html, /if \(!activeIsHtml\) addCodeButtons\(\);/);
+});
+
+// ---- Following the editor ----
+
+const SHEETS = { '01-git.md': '# Git', '02-python.md': '# Python', 'docker.md': '# Docker', 'tf.html': '<p>tf</p>' };
+const FOLLOW = { followEditor: true };
+
+// Switch to a file, as VS Code reports it, and return the sheet that opened, or null if none did.
+function switchTo(view, languageId, fsPath = `/work/file.${languageId}`) {
+  const before = view.posted.length;
+  state.editor = { document: { languageId, uri: { fsPath } } };
+  state.editorListeners.forEach(fn => fn(state.editor));
+  const opened = view.posted.slice(before).filter(m => m.command === 'content');
+  assert.ok(opened.length <= 1);
+  return opened.length ? opened[0].file : null;
+}
+
+test('following is off by default, and there is no pin then', () => {
+  const { view } = setup(SHEETS);
+  assert.equal(switchTo(view, 'python'), null);
+  assert.doesNotMatch(view.webview.html, /id="pin"/);
+  state.commands['cheatsheets.togglePin']();
+  assert.equal(view.posted.length, 0);
+  const settings = require('../package.json').contributes.configuration.properties;
+  assert.equal(settings['cheatsheets.followEditor'].default, false);
+});
+
+test('switching to a file opens the sheet named after its language', () => {
+  const { view } = setup(SHEETS, FOLLOW);
+  assert.equal(switchTo(view, 'python'), '02-python.md');
+  assert.match(view.posted.at(-1).html, /<h1>Python<\/h1>/);
+  assert.equal(switchTo(view, 'dockerfile', '/work/Dockerfile'), 'docker.md', 'a common other name');
+});
+
+test('sheet names match whatever their case or number, but only as a whole', () => {
+  const { view } = setup({ '0.md': '', '1_Rust.md': '', 'java.md': '', 'javascript-old.md': '', 'JS.md': '' }, FOLLOW);
+  assert.equal(switchTo(view, 'rust'), '1_Rust.md');
+  assert.equal(switchTo(view, 'javascript'), 'JS.md');
+  assert.equal(switchTo(view, 'java'), 'java.md');
+});
+
+test('with no match, or no editor, the current sheet stays open', () => {
+  const { view } = setup(SHEETS, FOLLOW);
+  switchTo(view, 'python');
+  assert.equal(switchTo(view, 'haskell'), null);
+  assert.equal(switchTo(view, 'constructor'), null);
+  state.editorListeners.forEach(fn => fn(undefined));
+  state.commands['cheatsheets.refresh']();
+  assert.match(view.webview.html, /class="file-item active" data-file="02-python\.md"/);
+});
+
+test('switching between files of one language leaves the sheet alone', () => {
+  const { view } = setup(SHEETS, FOLLOW);
+  assert.equal(switchTo(view, 'python', '/work/a.py'), '02-python.md');
+  assert.equal(switchTo(view, 'python', '/work/b.py'), null);
+});
+
+test('the sheet map wins over names, and a file pattern wins over a language', () => {
+  const sheetMap = { python: 'docker', '*.tf': 'tf.html', 'tests/*.py': '01-git.md', ruby: 'missing.md', shellscript: 7 };
+  const { view } = setup({ ...SHEETS, 'ruby.md': '' }, { ...FOLLOW, sheetMap });
+  assert.equal(switchTo(view, 'python', '/work/app.py'), 'docker.md');
+  assert.equal(switchTo(view, 'python', '/work/tests/app.py'), '01-git.md');
+  assert.equal(switchTo(view, 'plaintext', '/work/infra/main.tf'), 'tf.html');
+  assert.equal(switchTo(view, 'ruby'), 'ruby.md', 'a mapped sheet that is not there is skipped');
+  assert.equal(switchTo(view, 'shellscript'), null);
+});
+
+test('the pin holds the sheet until it is released', () => {
+  const { view, storage } = setup(SHEETS, FOLLOW);
+  assert.match(view.webview.html, /id="pin"[^>]* aria-pressed="false"/);
+  switchTo(view, 'python');
+  view.send({ command: 'togglePin' });
+  assert.deepEqual(view.posted.at(-1), { command: 'pinned', pinned: true });
+  assert.equal(switchTo(view, 'dockerfile'), null);
+  state.commands['cheatsheets.refresh']();
+  assert.match(view.webview.html, /id="pin"[^>]* aria-pressed="true"/);
+  assert.match(view.webview.html, /class="file-item active" data-file="02-python\.md"/);
+
+  state.commands['cheatsheets.togglePin']();
+  assert.equal(view.posted.at(-1).file, 'docker.md', 'releasing goes back to the file being edited');
+  assert.deepEqual(storage.values, {});
+});
+
+test('the pin survives a restart, and moves to a sheet picked by hand', () => {
+  const { view, storage } = setup(SHEETS, FOLLOW);
+  view.send({ command: 'togglePin' });
+  view.send({ command: 'load', file: 'docker.md' });
+  assert.equal(switchTo(view, 'python'), null);
+  const again = setup(SHEETS, FOLLOW, storage);
+  assert.match(again.view.webview.html, /class="file-item active" data-file="docker\.md"/);
+  assert.equal(switchTo(again.view, 'python'), null);
+});
+
+test('a pinned sheet that is deleted is released', () => {
+  const { dir, view, storage } = setup(SHEETS, FOLLOW);
+  view.send({ command: 'load', file: 'docker.md' });
+  view.send({ command: 'togglePin' });
+  fs.unlinkSync(path.join(dir, 'docker.md'));
+  state.commands['cheatsheets.refresh']();
+  assert.deepEqual(storage.values, {});
+  assert.equal(switchTo(view, 'python'), '02-python.md');
+});
+
+test('following never shows the panel or moves the focus', () => {
+  const { view } = setup(SHEETS, FOLLOW);
+  view.visible = false;
+  switchTo(view, 'python');
+  assert.deepEqual(state.executed, []);
+  assert.ok(view.posted.every(m => m.command === 'content'));
+
+  // A panel that was never opened starts on the matching sheet.
+  setup(SHEETS, FOLLOW);
+  state.editor = { document: { languageId: 'dockerfile', uri: { fsPath: '/work/Dockerfile' } } };
+  const late = fakeView();
+  state.provider.resolveWebviewView(late);
+  assert.match(late.webview.html, /class="file-item active" data-file="docker\.md"/);
+  assert.equal(late.posted.length, 0);
+});
+
+test('turning the setting on follows the file already open', () => {
+  const { view } = setup(SHEETS);
+  switchTo(view, 'python');
+  state.config.followEditor = true;
+  state.configListeners.forEach(fn => fn({ affectsConfiguration: k => k === 'cheatsheets.followEditor' }));
+  assert.match(view.webview.html, /class="file-item active" data-file="02-python\.md"/);
+  assert.match(view.webview.html, /id="pin"/);
 });

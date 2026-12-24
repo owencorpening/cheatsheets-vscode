@@ -16,6 +16,7 @@ Keep your own reference notes open while you code. Cheatsheets shows the Markdow
 - **Markdown and HTML.** Write quick sheets in Markdown (tables, code blocks, and task lists all render), or build fully styled reference pages in HTML.
 - **Search.** Look through every sheet at once, or find a word in the one you have open.
 - **Use a code block in one click.** Copy it, insert it into your file, or send it to the terminal.
+- **Follows your editor, if you like.** Switch to a Python file and your Python sheet opens.
 - **Your own folder.** Every `.md` and `.html` file in the folder appears in the list, sorted by name.
 - **Stays current.** Add, rename, or edit a file and the panel updates on its own.
 - **Checklists that remember.** Tick a `- [ ]` box and it stays ticked the next time you open the sheet.
@@ -38,6 +39,7 @@ If you leave the folder setting empty, Cheatsheets uses the folder you have open
 | Search all sheets | Type in the box above the list, or run **Cheatsheets: Search All Sheets** |
 | Find in the open sheet | `Ctrl+F` (Mac: `Cmd+F`) in the panel, or **Cheatsheets: Find in Open Sheet** |
 | Copy, insert or send a code block | Point at the block in a Markdown sheet, or `Tab` to it, and pick a button |
+| Hold the open sheet while following the editor | The pin button above the list, or **Cheatsheets: Pin or Release Sheet** |
 | Reload the list by hand | **Cheatsheets: Refresh** from the Command Palette |
 | Change the shortcut | Keyboard Shortcuts (`Ctrl+K Ctrl+S`), search "Cheatsheets" |
 
@@ -62,6 +64,28 @@ Point at a code block in a Markdown sheet, or reach it with `Tab`, and three but
 - **Send to terminal** types it into the active terminal, or a new one. You press `Enter` to run it.
 
 If a block has several lines, Cheatsheets asks before sending, because the terminal may run each line as it arrives. Blank lines around the text and control characters are left out when sending. HTML sheets don't get these buttons.
+
+## Follow the file you're editing
+
+![The Python sheet, opened by switching to a Python file and held with the pin button above the list](https://raw.githubusercontent.com/owencorpening/cheatsheets-vscode/master/images/screenshot-follow.png)
+
+Turn on **Cheatsheets: Follow Editor** in Settings, and switching files opens the matching sheet. It's off by default.
+
+- **By name.** A Python file opens `python.md` or `02-python.md`. The name is VS Code's [language ID](https://code.visualstudio.com/docs/languages/identifiers), and common short names such as `docker`, `bash` and `js` work too.
+- **By your own list.** **Cheatsheets: Sheet Map** links a language ID or a file pattern to a sheet, and wins over names. If both a pattern and a language fit, the pattern wins:
+
+  ```json
+  "cheatsheets.sheetMap": {
+    "shellscript": "terminal.md",
+    "*.tf": "terraform.md",
+    "tests/*.py": "pytest.md"
+  }
+  ```
+
+- **No match?** The current sheet stays open.
+- **Pin.** The pin button above the list holds the current sheet until you click it again, even after a restart.
+
+Following never opens a hidden panel or takes the cursor out of your file. The matching happens on your machine.
 
 ## Tips
 

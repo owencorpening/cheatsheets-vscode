@@ -6,6 +6,7 @@
 - Find in the open Markdown sheet with `Ctrl+F` (Mac: `Cmd+F`) in the panel, with next and previous.
 - Two new commands: **Cheatsheets: Search All Sheets** and **Cheatsheets: Find in Open Sheet**.
 - Code blocks in Markdown sheets have three buttons, on hover or keyboard focus: copy, insert at the cursor, and send to the terminal. Sending never presses Enter for you, and a block with several lines asks first.
+- The panel can follow the file you're editing: turn on **Cheatsheets: Follow Editor** and switching to a Python file opens `python.md` or `02-python.md`. **Cheatsheets: Sheet Map** links languages or file patterns to sheets of your choice, and a pin button holds the current sheet. Off by default.
 - Opening a sheet now always starts at the top, instead of keeping the last sheet's scroll position.
 
 ## 0.2.2
