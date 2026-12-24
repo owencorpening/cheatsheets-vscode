@@ -5,6 +5,7 @@
 - Search across all your cheatsheets: a box above the list looks in sheet names and text, and shows each matching sheet with a short piece of the text. A Markdown sheet opens at the match. `Esc` brings back the full list.
 - Find in the open Markdown sheet with `Ctrl+F` (Mac: `Cmd+F`) in the panel, with next and previous.
 - Two new commands: **Cheatsheets: Search All Sheets** and **Cheatsheets: Find in Open Sheet**.
+- Code blocks in Markdown sheets have three buttons, on hover or keyboard focus: copy, insert at the cursor, and send to the terminal. Sending never presses Enter for you, and a block with several lines asks first.
 - Opening a sheet now always starts at the top, instead of keeping the last sheet's scroll position.
 
 ## 0.2.2

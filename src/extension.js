@@ -118,6 +118,9 @@ class CheatsheetViewProvider {
         webviewView.webview.postMessage({ command: this._pendingFocus });
         this._pendingFocus = null;
       }
+      if (msg.command === 'copyCode') this._copyCode(String(msg.text));
+      if (msg.command === 'insertCode') this._insertCode(String(msg.text));
+      if (msg.command === 'sendCode') this._sendCode(String(msg.text));
       if (msg.command === 'openSettings') {
         vscode.commands.executeCommand('workbench.action.openSettings', 'cheatsheets.folder');
       }
@@ -130,6 +133,49 @@ class CheatsheetViewProvider {
     if (!loaded) this._pendingFocus = command;
     await vscode.commands.executeCommand('cheatsheets.panel.focus');
     if (loaded) this._view.webview.postMessage({ command });
+  }
+
+  // A short message at the bottom of the panel.
+  _notify(text) {
+    this._view.webview.postMessage({ command: 'notice', text });
+  }
+
+  async _copyCode(text) {
+    await vscode.env.clipboard.writeText(text);
+    this._notify('Copied');
+  }
+
+  // Write at the cursor of the active editor, or at each cursor when there are several.
+  async _insertCode(text) {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) return this._notify('No editor is open to insert into');
+    const done = await editor.edit(edit => editor.selections.forEach(s => edit.replace(s, text)));
+    if (!done) return this._notify('Could not insert into this editor');
+    // Leave the cursor after the new text, ready to type.
+    editor.selections = editor.selections.map(s => new vscode.Selection(s.end, s.end));
+    await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+    this._notify('Inserted');
+  }
+
+  // Put the text at the terminal's prompt. Pressing Enter is left to the user.
+  async _sendCode(text) {
+    // Blank lines around the text would run it, and so can some control characters.
+    const lines = text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').replace(/^\n+|\s+$/g, '');
+    if (!lines) return;
+    const count = lines.split('\n').length;
+    if (count > 1) {
+      const send = 'Send to Terminal';
+      const choice = await vscode.window.showWarningMessage(`Send ${count} lines to the terminal?`, {
+        modal: true,
+        detail: 'The terminal may run each line as it arrives. The last line waits for you to press Enter.'
+      }, send);
+      if (choice !== send) return;
+    }
+    const active = vscode.window.activeTerminal;
+    const terminal = active && active.exitStatus === undefined ? active : vscode.window.createTerminal();
+    terminal.show();
+    terminal.sendText(lines, false);
+    this._notify('Sent to the terminal');
   }
 
   refresh() {
@@ -371,6 +417,45 @@ class CheatsheetViewProvider {
     margin: 0.6em 0;
   }
   #content pre code { background: none; padding: 0; }
+  .code-block { position: relative; margin: 0.6em 0; }
+  #content .code-block pre { margin: 0; }
+  .code-actions {
+    /* On the block's top edge, clear of its first line, which a narrow panel would otherwise hide. */
+    position: absolute;
+    top: -17px;
+    right: 4px;
+    display: flex;
+    opacity: 0;
+    background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+    border: 1px solid var(--vscode-widget-border, #444);
+    border-radius: 4px;
+  }
+  #content > .code-block:first-child .code-actions { top: 0; }
+  .code-block:hover .code-actions, .code-actions:focus-within { opacity: 1; }
+  .code-actions button {
+    display: flex;
+    padding: 4px;
+    color: var(--vscode-icon-foreground, var(--vscode-foreground));
+    background: none;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .code-actions button:hover { background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
+  .code-actions button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .code-actions svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.2; }
+  #notice {
+    position: fixed;
+    right: 12px;
+    bottom: 12px;
+    padding: 4px 10px;
+    font-size: 12px;
+    color: var(--vscode-notifications-foreground, var(--vscode-foreground));
+    background: var(--vscode-notifications-background, var(--vscode-editorWidget-background));
+    border: 1px solid var(--vscode-widget-border, #444);
+    border-radius: 4px;
+  }
+  #notice:empty { display: none; }
   #content table {
     border-collapse: collapse;
     width: 100%;
@@ -427,6 +512,7 @@ class CheatsheetViewProvider {
     </div>
     <div id="content">${noFolderMsg || initialHtml}</div>
   </div>
+  <div id="notice" role="status"></div>
 <script>
   const vscode = acquireVsCodeApi();
   let active = ${JSON.stringify(activeFile).replace(/</g, '\\u003c')};
@@ -647,13 +733,54 @@ class CheatsheetViewProvider {
     });
   }
 
+  // ---- Copy, insert and send buttons on Markdown code blocks ----
+
+  const CODE_ACTIONS = [
+    ['copyCode', 'Copy', '<rect x="5.5" y="5.5" width="8" height="8" rx="1"/><path d="M3.5 10.5h-1v-8h8v1"/>'],
+    ['insertCode', 'Insert at cursor', '<path d="M2 8h7M6 5l3 3-3 3M11 2.5h3M11 13.5h3M12.5 2.5v11"/>'],
+    ['sendCode', 'Send to terminal', '<rect x="1.5" y="2.5" width="13" height="11" rx="1"/><path d="M4 6l2.5 2L4 10M8 10.5h4"/>']
+  ];
+
+  function addCodeButtons() {
+    document.querySelectorAll('#content pre').forEach(pre => {
+      const block = document.createElement('div');
+      block.className = 'code-block';
+      const actions = document.createElement('div');
+      actions.className = 'code-actions';
+      CODE_ACTIONS.forEach(([command, label, icon]) => {
+        const button = document.createElement('button');
+        button.title = label;
+        button.setAttribute('aria-label', label);
+        button.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true">' + icon + '</svg>';
+        button.addEventListener('click', () => {
+          // Markdown rendering ends every block with a line break that isn't part of the code.
+          const text = pre.textContent;
+          vscode.postMessage({ command, text: text.endsWith('\\n') ? text.slice(0, -1) : text });
+        });
+        actions.append(button);
+      });
+      pre.replaceWith(block);
+      block.append(pre, actions);
+    });
+  }
+
+  let noticeTimer = null;
+
+  function showNotice(text) {
+    clearTimeout(noticeTimer);
+    byId('notice').textContent = text;
+    noticeTimer = setTimeout(() => { byId('notice').textContent = ''; }, 2000);
+  }
+
   enableCheckboxes(active);
+  if (!activeIsHtml) addCodeButtons();
 
   window.addEventListener('message', e => {
     const msg = e.data;
     if (msg.command === 'results') showResults(msg);
     if (msg.command === 'focusSearch' && search) { search.focus(); search.select(); }
     if (msg.command === 'openFind') focusFind();
+    if (msg.command === 'notice') showNotice(msg.text);
     if (msg.command === 'content') {
       const el = document.getElementById('content');
       if (msg.isHtml) {
@@ -661,6 +788,7 @@ class CheatsheetViewProvider {
       } else {
         el.innerHTML = msg.html;
         enableCheckboxes(msg.file);
+        addCodeButtons();
       }
       activeIsHtml = msg.isHtml;
       el.scrollTop = 0;
