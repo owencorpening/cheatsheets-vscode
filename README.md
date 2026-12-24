@@ -14,6 +14,7 @@ Keep your own reference notes open while you code. Cheatsheets shows the Markdow
 ## Features
 
 - **Markdown and HTML.** Write quick sheets in Markdown (tables, code blocks, and task lists all render), or build fully styled reference pages in HTML.
+- **Search.** Look through every sheet at once, or find a word in the one you have open.
 - **Your own folder.** Every `.md` and `.html` file in the folder appears in the list, sorted by name.
 - **Stays current.** Add, rename, or edit a file and the panel updates on its own.
 - **Checklists that remember.** Tick a `- [ ]` box and it stays ticked the next time you open the sheet.
@@ -33,8 +34,20 @@ If you leave the folder setting empty, Cheatsheets uses the folder you have open
 |------|-----|
 | Show the panel, or hide the sidebar | `Ctrl+Alt+C` (Mac: `Ctrl+Cmd+C`), or **Cheatsheets: Toggle Panel** |
 | Open a cheatsheet | Click it in the list |
+| Search all sheets | Type in the box above the list, or run **Cheatsheets: Search All Sheets** |
+| Find in the open sheet | `Ctrl+F` (Mac: `Cmd+F`) in the panel, or **Cheatsheets: Find in Open Sheet** |
 | Reload the list by hand | **Cheatsheets: Refresh** from the Command Palette |
 | Change the shortcut | Keyboard Shortcuts (`Ctrl+K Ctrl+S`), search "Cheatsheets" |
+
+## Search
+
+![Searching for "stash": two sheets listed with the matching text, and the first one open at the match](https://raw.githubusercontent.com/owencorpening/cheatsheets-vscode/master/images/screenshot-search.png)
+
+**Across all sheets.** Type in the box above the list. It looks in sheet names and text, ignoring case, and shows each matching sheet with a short piece of the text and the number of matches. Click a result, or press `Enter` for the first one. A Markdown sheet opens at the first match, highlighted. An HTML sheet opens at the top. `Esc` clears the search and brings back the full list.
+
+**In the open sheet.** Click in the panel and press `Ctrl+F` (Mac: `Cmd+F`). `Enter` goes to the next match, `Shift+Enter` to the previous one, and `Esc` closes the find bar. This works in Markdown sheets only.
+
+HTML sheets are searched by their text, not their tags, styles or scripts. Text that a sheet's own script adds, or that its styles hide, isn't handled specially: added text isn't found, and hidden text is.
 
 ## Tips
 

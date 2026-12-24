@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Search across all your cheatsheets: a box above the list looks in sheet names and text, and shows each matching sheet with a short piece of the text. A Markdown sheet opens at the match. `Esc` brings back the full list.
+- Find in the open Markdown sheet with `Ctrl+F` (Mac: `Cmd+F`) in the panel, with next and previous.
+- Two new commands: **Cheatsheets: Search All Sheets** and **Cheatsheets: Find in Open Sheet**.
+- Opening a sheet now always starts at the top, instead of keeping the last sheet's scroll position.
+
 ## 0.2.2
 
 - A **Sponsor** button on the Marketplace page links to Buy Me a Coffee, for anyone who wants to support Cheatsheets. Nothing changes inside VS Code.

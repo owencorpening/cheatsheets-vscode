@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const vm = require('vm');
 const { state, fakeView } = require('./vscode-mock');
 const ext = require('../src/extension');
 
@@ -109,4 +110,133 @@ test('toggle shows the panel when hidden and closes the sidebar when shown', () 
   view.visible = true;
   state.commands['cheatsheets.toggle']();
   assert.deepEqual(state.executed.at(-1), ['workbench.action.closeAuxiliaryBar']);
+});
+
+// ---- Search ----
+
+// What the panel shows for a search: one entry per result, in order.
+function searchFor(view, query) {
+  view.send({ command: 'search', query });
+  const msg = view.posted.at(-1);
+  assert.equal(msg.command, 'results');
+  assert.equal(msg.query, query);
+  return { html: msg.html, files: Array.from(msg.html.matchAll(/data-file="([^"]*)"/g), m => m[1]) };
+}
+
+test('search matches sheet text and file names, ignoring case', () => {
+  const { view } = setup({ 'docker.md': 'Remove a Container', 'git.md': '`git stash`', 'zsh.html': '<p>container</p>' });
+  assert.deepEqual(searchFor(view, 'CONTAINER').files, ['docker.md', 'zsh.html']);
+  assert.deepEqual(searchFor(view, 'Docker').files, ['docker.md']);
+  assert.deepEqual(searchFor(view, 'html').files, [], 'the file ending is not part of the name');
+});
+
+test('a sheet whose name matches comes before sheets that only mention it', () => {
+  const { view } = setup({ 'a.md': 'see git', 'git.md': 'stash' });
+  assert.deepEqual(searchFor(view, 'git').files, ['git.md', 'a.md']);
+});
+
+test('results show the sheet name, the number of matches and the matching text', () => {
+  const { view } = setup({ 'git.md': '# Undo\n\nUse **git** restore to drop edits.\n\n- git reset\n' });
+  const { html } = searchFor(view, 'git');
+  assert.match(html, /<span class="result-name">git<\/span><span class="result-count">2<\/span>/);
+  assert.match(html, /<span class="result-text">Undo · Use <mark>git<\/mark> restore to drop edits\. · git reset<\/span>/);
+});
+
+test('long text around a match is shortened', () => {
+  const { view } = setup({ 'a.md': `${'before '.repeat(50)}needle ${'after '.repeat(50)}` });
+  const text = searchFor(view, 'needle').html.match(/<span class="result-text">(.*?)<\/span>/)[1];
+  assert.match(text, /^…(before )+<mark>needle<\/mark>( after)+…$/);
+  assert.ok(text.length < 130);
+});
+
+test('search says when nothing matches', () => {
+  const { view } = setup({ 'a.md': '# A', 'b.html': '<p>b</p>' });
+  const { html, files } = searchFor(view, 'nowhere');
+  assert.deepEqual(files, []);
+  assert.match(html, /No matches/);
+});
+
+test('search finds the right sheets among many', () => {
+  const files = {};
+  for (let i = 0; i < 300; i++) files[`sheet-${String(i).padStart(3, '0')}.md`] = i % 100 === 7 ? 'has the needle' : 'only hay';
+  const { view } = setup(files);
+  assert.deepEqual(searchFor(view, 'needle').files, ['sheet-007.md', 'sheet-107.md', 'sheet-207.md']);
+  assert.equal(searchFor(view, 'sheet').files.length, 300);
+});
+
+test('HTML sheets are searched by visible text only', () => {
+  const { view } = setup({
+    'a.html': '<html><head><title>secret1</title><style>.secret2 {}</style></head><body><!-- secret3 -->' +
+      '<script>const secret4 = "</div>";</script><p class="secret5" title="a > secret6">Copy &amp; paste &rarr; &#x2318;V</p></body></html>'
+  });
+  for (let i = 1; i <= 6; i++) assert.deepEqual(searchFor(view, `secret${i}`).files, [], `secret${i}`);
+  assert.deepEqual(searchFor(view, 'copy & paste → ⌘v').files, ['a.html']);
+});
+
+test('search follows the text as read, not the Markdown source', () => {
+  const { view } = setup({ 'a.md': 'git **commit** `--amend`\n\n| one | two |\n|---|---|\n| three | four |\n' });
+  assert.deepEqual(searchFor(view, 'git commit --amend').files, ['a.md']);
+  assert.deepEqual(searchFor(view, '**commit').files, []);
+  assert.deepEqual(searchFor(view, 'three four').files, [], 'a match stays inside one table cell');
+});
+
+test('regular expression characters in a search are plain text', () => {
+  const { view } = setup({ 'a.md': 'press Ctrl+C (twice) for $HOME/[x]', 'b.md': 'CtrlC' });
+  for (const q of ['ctrl+c', '(twice)', '$home/[x]']) assert.deepEqual(searchFor(view, q).files, ['a.md'], q);
+  assert.deepEqual(searchFor(view, '.*').files, []);
+});
+
+test('search text, sheet text and file names are escaped', () => {
+  const { view } = setup({ '<i>x.md': '`<img src=x onerror=alert(1)>`' });
+  const { html } = searchFor(view, '<img');
+  assert.match(html, /<mark>&lt;img<\/mark> src=x/);
+  assert.match(html, /&lt;i&gt;x/);
+  assert.doesNotMatch(html, /<img|<i>/);
+  view.send({ command: 'search', query: '"><script>bad()</script>' });
+  state.commands['cheatsheets.refresh']();
+  assert.match(view.webview.html, /value="&quot;&gt;&lt;script&gt;bad\(\)/);
+  assert.doesNotMatch(view.webview.html, /<script>bad/);
+});
+
+test('search picks up a sheet that changed on disk', () => {
+  const { dir, view } = setup({ 'a.md': 'old text' });
+  assert.deepEqual(searchFor(view, 'brand new').files, []);
+  fs.writeFileSync(path.join(dir, 'a.md'), 'brand new text');
+  assert.deepEqual(searchFor(view, 'brand new').files, ['a.md']);
+});
+
+test('the search survives a refresh, and an empty one is not answered', () => {
+  const { view } = setup({ 'a.md': 'stash' });
+  searchFor(view, 'stash');
+  state.commands['cheatsheets.refresh']();
+  assert.match(view.webview.html, /id="search"[^>]* value="stash"/);
+  const before = view.posted.length;
+  view.send({ command: 'search', query: '' });
+  assert.equal(view.posted.length, before);
+  state.commands['cheatsheets.refresh']();
+  assert.match(view.webview.html, /id="search"[^>]* value=""/);
+});
+
+test('the search and find commands focus their boxes, also when the panel was not open yet', async () => {
+  const { view } = setup({ 'a.md': '# A' });
+  await state.commands['cheatsheets.search']();
+  assert.deepEqual(state.executed.at(-1), ['cheatsheets.panel.focus']);
+  assert.deepEqual(view.posted.at(-1), { command: 'focusSearch' });
+  await state.commands['cheatsheets.find']();
+  assert.deepEqual(view.posted.at(-1), { command: 'openFind' });
+
+  ext.activate({ extensionUri: {}, subscriptions: [] });
+  await state.commands['cheatsheets.search']();
+  const late = fakeView();
+  state.provider.resolveWebviewView(late);
+  assert.equal(late.posted.length, 0);
+  late.send({ command: 'ready' });
+  assert.deepEqual(late.posted, [{ command: 'focusSearch' }]);
+});
+
+test("the panel's own script is valid JavaScript", () => {
+  const { view } = setup({ 'a.md': '# A' });
+  const scripts = Array.from(view.webview.html.matchAll(/<script>([\s\S]*?)<\/script>/g), m => m[1]);
+  assert.equal(scripts.length, 1);
+  assert.doesNotThrow(() => new vm.Script(scripts[0]));
 });
