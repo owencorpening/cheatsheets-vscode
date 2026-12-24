@@ -56,6 +56,18 @@ Put sheets in subfolders and each one gets a heading in the list, after the shee
 
 If you haven't set a folder, this covers the subfolders of the project you have open.
 
+## Remote windows: SSH, WSL and containers
+
+Your sheets come with you. Cheatsheets runs on your own computer, so the folder you set is the same one in every window, local or remote. Install it on your own computer; it doesn't need to be on the remote machine.
+
+- **Folder not set:** the project you have open is used, also when it's on the remote machine.
+- **Sheets kept on the remote machine:** set **Cheatsheets: Folder** to their full path there, for example `/home/you/cheatsheets`. A path that isn't on your computer is looked for on the remote machine, once a folder there is open. To use it for that machine only, set it in the **Remote** tab of Settings.
+- **The same path in both places:** the one on your computer is used.
+- `~` means your home folder on your own computer. For the remote one, write the full path.
+- Linked files on the remote machine aren't listed, because VS Code can't tell where they lead.
+
+Tested in a Remote - SSH window from Linux to Linux. WSL, dev containers and Codespaces should work the same way but haven't been tested. In Codespaces in a browser there is no "your own computer", so only sheets in the codespace can be used.
+
 ## Search
 
 ![Searching for "stash": two sheets listed with the matching text, and the first one open at the match](https://raw.githubusercontent.com/owencorpening/cheatsheets-vscode/master/images/screenshot-search.png)
