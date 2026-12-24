@@ -73,6 +73,14 @@
       {
         "command": "cheatsheets.refresh",
         "title": "Cheatsheets: Refresh"
+      },
+      {
+        "command": "cheatsheets.search",
+        "title": "Cheatsheets: Search All Sheets"
+      },
+      {
+        "command": "cheatsheets.find",
+        "title": "Cheatsheets: Find in Open Sheet"
       }
     ],
     "configuration": {

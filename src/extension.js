@@ -2,6 +2,7 @@ const vscode = require('vscode');
 const fs = require('fs');
 const path = require('path');
 const { marked } = require('../media/marked.cjs');
+const { SEPARATOR, INLINE_TAGS, findAll, htmlToText, searchSheets } = require('./search');
 
 let panel = null;
 
@@ -17,6 +18,14 @@ function activate(context) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand('cheatsheets.refresh', () => provider.refresh())
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('cheatsheets.search', () => provider.focusBox('focusSearch'))
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('cheatsheets.find', () => provider.focusBox('openFind'))
   );
 
   // Show the Cheatsheets panel, or hide the secondary sidebar if it is already showing.
@@ -46,6 +55,10 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function displayName(file) {
+  return file.replace(/\.(md|html)$/, '');
+}
+
 class CheatsheetViewProvider {
   constructor(extensionUri) {
     this._extensionUri = extensionUri;
@@ -54,6 +67,9 @@ class CheatsheetViewProvider {
     this._watcher = null;
     this._watchedFolder = null;
     this._refreshTimer = null;
+    this._query = '';
+    this._texts = new Map();
+    this._pendingFocus = null;
   }
 
   isVisible() {
@@ -93,10 +109,27 @@ class CheatsheetViewProvider {
         this._active = msg.file;
         this._renderFile(msg.file);
       }
+      if (msg.command === 'search') {
+        this._query = String(msg.query || '');
+        this._postResults();
+      }
+      // The panel's script has started, so it can take the focus a command asked for.
+      if (msg.command === 'ready' && this._pendingFocus) {
+        webviewView.webview.postMessage({ command: this._pendingFocus });
+        this._pendingFocus = null;
+      }
       if (msg.command === 'openSettings') {
         vscode.commands.executeCommand('workbench.action.openSettings', 'cheatsheets.folder');
       }
     });
+  }
+
+  // Show the panel and put the cursor in the search box or the find bar.
+  async focusBox(command) {
+    const loaded = !!this._view;
+    if (!loaded) this._pendingFocus = command;
+    await vscode.commands.executeCommand('cheatsheets.panel.focus');
+    if (loaded) this._view.webview.postMessage({ command });
   }
 
   refresh() {
@@ -145,12 +178,54 @@ class CheatsheetViewProvider {
     this._view.webview.postMessage({ command: 'content', html: content, file: filename, isHtml });
   }
 
+  _postResults() {
+    if (!this._query.trim()) return;
+    const folder = this._getFolder();
+    const results = folder ? searchSheets(this._getSheets(folder), this._query) : [];
+    this._view.webview.postMessage({ command: 'results', query: this._query, html: this._getResultsHtml(results) });
+  }
+
+  // The visible text of every sheet. A sheet is only read again after it changes on disk.
+  _getSheets(folder) {
+    const texts = new Map();
+    const sheets = this._getFiles(folder).map(file => {
+      const filepath = path.join(folder, file);
+      let entry = { stamp: null, text: '' };
+      try {
+        const { mtimeMs, size } = fs.statSync(filepath);
+        const stamp = `${mtimeMs}:${size}`;
+        const known = this._texts.get(filepath);
+        entry = known && known.stamp === stamp
+          ? known
+          : { stamp, text: htmlToText(this._toHtml(filepath, fs.readFileSync(filepath, 'utf8'))) };
+      } catch {
+        // An unreadable sheet can still be found by its name.
+      }
+      texts.set(filepath, entry);
+      return { file, name: displayName(file), text: entry.text };
+    });
+    this._texts = texts;
+    return sheets;
+  }
+
+  _getResultsHtml(results) {
+    if (!results.length) return '<li class="no-results">No matches</li>';
+    return results.map(({ file, name, count, snippet }) => `
+      <li class="file-item result ${file === this._active ? 'active' : ''}" tabindex="0" data-file="${escapeHtml(file)}" data-count="${count}" title="${escapeHtml(file)}">
+        <span class="result-name">${escapeHtml(name)}</span>${count > 1 ? `<span class="result-count">${count}</span>` : ''}
+        ${snippet ? `<span class="result-text">${escapeHtml(snippet.before)}<mark>${escapeHtml(snippet.match)}</mark>${escapeHtml(snippet.after)}</span>` : ''}
+      </li>`).join('');
+  }
+
+  _toHtml(filepath, raw) {
+    if (filepath.endsWith('.html')) return raw;
+    // GFM: tables, task lists (- [ ] / - [x]), strikethrough, autolinks.
+    return marked.parse(raw, { gfm: true });
+  }
+
   _parseFile(filepath) {
     try {
-      const raw = fs.readFileSync(filepath, 'utf8');
-      if (filepath.endsWith('.html')) return raw;
-      // GFM: tables, task lists (- [ ] / - [x]), strikethrough, autolinks.
-      return marked.parse(raw, { gfm: true });
+      return this._toHtml(filepath, fs.readFileSync(filepath, 'utf8'));
     } catch {
       return '<p style="color:var(--vscode-errorForeground)">Could not read file.</p>';
     }
@@ -159,7 +234,7 @@ class CheatsheetViewProvider {
   _getHtml(folder, files, activeFile, initialContent, initialIsHtml = false) {
     const fileListItems = files.map(f => `
       <li class="file-item ${f === activeFile ? 'active' : ''}" data-file="${escapeHtml(f)}" title="${escapeHtml(f)}">
-        ${escapeHtml(f.replace(/\.(md|html)$/, ''))}
+        ${escapeHtml(displayName(f))}
       </li>`).join('');
 
     const noFolderMsg = !folder
@@ -196,6 +271,26 @@ class CheatsheetViewProvider {
     overflow-y: auto;
     flex-shrink: 0;
   }
+  [hidden] { display: none !important; }
+  #search-box {
+    position: sticky;
+    top: 0;
+    padding: 6px;
+    background: var(--vscode-sideBar-background);
+  }
+  input[type="text"] {
+    width: 100%;
+    min-width: 0;
+    padding: 3px 6px;
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--vscode-input-foreground);
+    background: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border, transparent);
+    border-radius: 2px;
+  }
+  input[type="text"]::placeholder { color: var(--vscode-input-placeholderForeground); }
+  input[type="text"]:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
   #sidebar ul { list-style: none; padding: 4px 0; }
   .file-item {
     padding: 6px 10px;
@@ -215,8 +310,42 @@ class CheatsheetViewProvider {
     border-left-color: var(--vscode-focusBorder);
     opacity: 1;
   }
+  .file-item.result { white-space: normal; }
+  .file-item:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .result-name { font-weight: 600; overflow-wrap: anywhere; }
+  .result-count { float: right; margin-left: 6px; font-size: 11px; opacity: 0.8; }
+  .result-text { display: block; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+  .no-results { padding: 6px 10px; font-size: 12px; color: var(--vscode-descriptionForeground); }
+  mark { color: inherit; background: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33)); }
+  mark.current {
+    background: var(--vscode-editor-findMatchBackground, #9e6a03);
+    outline: 1px solid var(--vscode-focusBorder);
+  }
+  #main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #find-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 6px;
+    background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+    border-bottom: 1px solid var(--vscode-widget-border, #444);
+  }
+  #find-bar #find-input { flex: 1 1 110px; width: auto; }
+  #find-status { font-size: 11px; white-space: nowrap; color: var(--vscode-descriptionForeground); }
+  #find-bar button {
+    padding: 2px 6px;
+    font-size: 12px;
+    color: var(--vscode-foreground);
+    background: none;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  #find-bar button:hover { background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
   #content {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     padding: 12px 16px;
     line-height: 1.6;
@@ -283,19 +412,223 @@ class CheatsheetViewProvider {
 </style>
 </head>
 <body>
-  ${files.length > 0 ? `<div id="sidebar"><ul>${fileListItems}</ul></div>` : ''}
-  <div id="content">${noFolderMsg || initialHtml}</div>
+  ${files.length > 0 ? `<div id="sidebar">
+    <div id="search-box"><input id="search" type="text" placeholder="Search all sheets" aria-label="Search all sheets" spellcheck="false" value="${escapeHtml(this._query)}"></div>
+    <ul id="files">${fileListItems}</ul>
+    <ul id="results" hidden></ul>
+  </div>` : ''}
+  <div id="main">
+    <div id="find-bar" hidden>
+      <input id="find-input" type="text" placeholder="Find in this sheet" aria-label="Find in this sheet" spellcheck="false">
+      <span id="find-status" role="status"></span>
+      <button id="find-prev" title="Previous match (Shift+Enter)" aria-label="Previous match">&#8593;</button>
+      <button id="find-next" title="Next match (Enter)" aria-label="Next match">&#8595;</button>
+      <button id="find-close" title="Close (Esc)" aria-label="Close">&#10005;</button>
+    </div>
+    <div id="content">${noFolderMsg || initialHtml}</div>
+  </div>
 <script>
   const vscode = acquireVsCodeApi();
   let active = ${JSON.stringify(activeFile).replace(/</g, '\\u003c')};
 
-  document.querySelectorAll('.file-item').forEach(el => {
-    el.addEventListener('click', () => {
-      document.querySelectorAll('.file-item').forEach(x => x.classList.remove('active'));
-      el.classList.add('active');
-      active = el.dataset.file;
-      vscode.postMessage({ command: 'load', file: active });
+  let activeIsHtml = ${initialIsHtml};
+  const byId = id => document.getElementById(id);
+
+  // ---- Opening a sheet from the list or from a search result ----
+
+  let findAfterLoad = null;
+
+  function openItem(item) {
+    active = item.dataset.file;
+    document.querySelectorAll('.file-item').forEach(x => x.classList.toggle('active', x.dataset.file === active));
+    findAfterLoad = Number(item.dataset.count) > 0 ? { file: active, query: byId('search').value } : null;
+    vscode.postMessage({ command: 'load', file: active });
+  }
+
+  ['files', 'results'].forEach(id => {
+    const list = byId(id);
+    if (!list) return;
+    list.addEventListener('click', e => {
+      const item = e.target.closest('.file-item');
+      if (item) openItem(item);
     });
+    list.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.target.matches('.file-item')) openItem(e.target);
+    });
+  });
+
+  // ---- Search across all sheets ----
+
+  const search = byId('search');
+  let searchTimer = null;
+
+  function runSearch() {
+    clearTimeout(searchTimer);
+    if (search.value.trim()) {
+      vscode.postMessage({ command: 'search', query: search.value });
+    } else {
+      showFileList();
+    }
+  }
+
+  function showFileList() {
+    vscode.postMessage({ command: 'search', query: '' });
+    byId('results').hidden = true;
+    byId('results').innerHTML = '';
+    byId('files').hidden = false;
+  }
+
+  function clearSearch() {
+    clearTimeout(searchTimer);
+    search.value = '';
+    showFileList();
+  }
+
+  function showResults(msg) {
+    // Skip results for a search that has since been changed or cleared.
+    if (!search || msg.query !== search.value || !msg.query.trim()) return;
+    byId('results').innerHTML = msg.html;
+    byId('results').hidden = false;
+    byId('files').hidden = true;
+  }
+
+  if (search) {
+    search.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(runSearch, search.value.trim() ? 150 : 0);
+    });
+    search.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      const first = byId('results').querySelector('.file-item');
+      if (first && !byId('results').hidden) openItem(first);
+    });
+    // A refresh rebuilds the panel, so bring the search back.
+    if (search.value) runSearch();
+  }
+
+  // ---- Find within the open Markdown sheet ----
+
+  const SEPARATOR = ${JSON.stringify(SEPARATOR)};
+  const INLINE_TAGS = ${JSON.stringify(INLINE_TAGS)};
+  ${findAll.toString()}
+
+  // One entry per match. A match that crosses tags, like bold text, has several marks.
+  let matches = [];
+  let current = -1;
+
+  function clearMarks() {
+    document.querySelectorAll('#content mark.found').forEach(mark => {
+      const parent = mark.parentNode;
+      mark.replaceWith(...mark.childNodes);
+      parent.normalize();
+    });
+    matches = [];
+    current = -1;
+  }
+
+  // The sheet's text, with each text node's place in it.
+  function readContent() {
+    let text = '';
+    const nodes = [];
+    (function walk(parent) {
+      parent.childNodes.forEach(node => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          nodes.push({ node, start: text.length });
+          text += node.data;
+        } else if (node.nodeType === Node.ELEMENT_NODE) {
+          const tag = node.localName;
+          if (['script', 'style', 'noscript', 'template'].includes(tag)) return;
+          const edge = INLINE_TAGS.includes(tag) ? '' : SEPARATOR;
+          text += edge;
+          walk(node);
+          text += edge;
+        }
+      });
+    })(byId('content'));
+    return { text, nodes };
+  }
+
+  function markMatches(query) {
+    clearMarks();
+    const { text, nodes } = readContent();
+    const found = findAll(text, query);
+    matches = found.map(() => []);
+    // Go backwards, so splitting a text node leaves the earlier places in it unchanged.
+    for (let n = nodes.length - 1, m = found.length - 1; n >= 0; n--) {
+      const { node, start } = nodes[n];
+      const end = start + node.length;
+      while (m >= 0 && found[m].start >= end) m--;
+      for (let i = m; i >= 0 && found[i].end > start; i--) {
+        const from = Math.max(found[i].start, start) - start;
+        const to = Math.min(found[i].end, end) - start;
+        const piece = node.splitText(from);
+        piece.splitText(to - from);
+        const mark = document.createElement('mark');
+        mark.className = 'found';
+        piece.replaceWith(mark);
+        mark.append(piece);
+        matches[i].unshift(mark);
+      }
+    }
+  }
+
+  function showMatch(index) {
+    if (matches[current]) matches[current].forEach(mark => mark.classList.remove('current'));
+    current = matches.length ? (index + matches.length) % matches.length : -1;
+    if (current >= 0) {
+      matches[current].forEach(mark => mark.classList.add('current'));
+      matches[current][0].scrollIntoView({ block: 'center', inline: 'nearest' });
+    }
+    const typed = byId('find-input').value.trim();
+    byId('find-status').textContent = activeIsHtml ? 'Markdown sheets only'
+      : !typed ? '' : matches.length ? (current + 1) + ' of ' + matches.length : 'No matches';
+  }
+
+  function runFind() {
+    clearMarks();
+    if (!activeIsHtml) markMatches(byId('find-input').value);
+    showMatch(0);
+  }
+
+  function openFind(query) {
+    if (!active) return;
+    byId('find-bar').hidden = false;
+    if (query !== undefined) byId('find-input').value = query;
+    runFind();
+  }
+
+  function closeFind() {
+    byId('find-bar').hidden = true;
+    clearMarks();
+  }
+
+  function focusFind() {
+    openFind();
+    byId('find-input').focus();
+    byId('find-input').select();
+  }
+
+  byId('find-input').addEventListener('input', runFind);
+  byId('find-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') showMatch(current + (e.shiftKey ? -1 : 1));
+  });
+  byId('find-prev').addEventListener('click', () => showMatch(current - 1));
+  byId('find-next').addEventListener('click', () => showMatch(current + 1));
+  byId('find-close').addEventListener('click', closeFind);
+
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+      focusFind();
+    } else if (e.key === 'Escape' && !byId('find-bar').hidden && document.activeElement !== search) {
+      closeFind();
+    } else if (e.key === 'Escape' && search && search.value) {
+      clearSearch();
+    } else {
+      return;
+    }
+    // Handled here, so VS Code doesn't act on the key as well.
+    e.preventDefault();
+    e.stopPropagation();
   });
 
   function enableCheckboxes(file) {
@@ -318,6 +651,9 @@ class CheatsheetViewProvider {
 
   window.addEventListener('message', e => {
     const msg = e.data;
+    if (msg.command === 'results') showResults(msg);
+    if (msg.command === 'focusSearch' && search) { search.focus(); search.select(); }
+    if (msg.command === 'openFind') focusFind();
     if (msg.command === 'content') {
       const el = document.getElementById('content');
       if (msg.isHtml) {
@@ -326,8 +662,18 @@ class CheatsheetViewProvider {
         el.innerHTML = msg.html;
         enableCheckboxes(msg.file);
       }
+      activeIsHtml = msg.isHtml;
+      el.scrollTop = 0;
+      const wanted = findAfterLoad && findAfterLoad.file === msg.file ? findAfterLoad.query : null;
+      findAfterLoad = null;
+      matches = [];
+      current = -1;
+      if (wanted && !msg.isHtml) openFind(wanted);
+      else closeFind();
     }
   });
+
+  vscode.postMessage({ command: 'ready' });
 
   function openSettings() {
     vscode.postMessage({ command: 'openSettings' });
