@@ -3,11 +3,13 @@ const fs = require('fs');
 const path = require('path');
 const { marked } = require('../media/marked.cjs');
 const { SEPARATOR, INLINE_TAGS, findAll, htmlToText, searchSheets } = require('./search');
+const { sheetFor } = require('./follow');
+const { displayName } = require('./names');
 
 let panel = null;
 
 function activate(context) {
-  const provider = new CheatsheetViewProvider(context.extensionUri);
+  const provider = new CheatsheetViewProvider(context.extensionUri, context.workspaceState);
   context.subscriptions.push(provider);
 
   context.subscriptions.push(
@@ -28,6 +30,14 @@ function activate(context) {
     vscode.commands.registerCommand('cheatsheets.find', () => provider.focusBox('openFind'))
   );
 
+  context.subscriptions.push(
+    vscode.commands.registerCommand('cheatsheets.togglePin', () => provider.togglePin())
+  );
+
+  context.subscriptions.push(
+    vscode.window.onDidChangeActiveTextEditor(editor => provider.follow(editor))
+  );
+
   // Show the Cheatsheets panel, or hide the secondary sidebar if it is already showing.
   context.subscriptions.push(
     vscode.commands.registerCommand('cheatsheets.toggle', () => {
@@ -41,7 +51,12 @@ function activate(context) {
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration(e => {
-      if (e.affectsConfiguration('cheatsheets.folder')) provider.refresh();
+      if (e.affectsConfiguration('cheatsheets.followEditor') || e.affectsConfiguration('cheatsheets.sheetMap')) {
+        provider.follow(vscode.window.activeTextEditor);
+      }
+      if (e.affectsConfiguration('cheatsheets.folder') || e.affectsConfiguration('cheatsheets.followEditor')) {
+        provider.refresh();
+      }
     })
   );
 }
@@ -55,15 +70,14 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-function displayName(file) {
-  return file.replace(/\.(md|html)$/, '');
-}
-
 class CheatsheetViewProvider {
-  constructor(extensionUri) {
+  constructor(extensionUri, storage) {
     this._extensionUri = extensionUri;
+    this._storage = storage;
     this._view = null;
-    this._active = null;
+    // The pinned sheet stays open until it's released, also after VS Code restarts.
+    this._pinned = storage.get('pinnedSheet', null);
+    this._active = this._pinned;
     this._watcher = null;
     this._watchedFolder = null;
     this._refreshTimer = null;
@@ -102,13 +116,17 @@ class CheatsheetViewProvider {
   resolveWebviewView(webviewView) {
     this._view = webviewView;
     webviewView.webview.options = { enableScripts: true };
+    this.follow(vscode.window.activeTextEditor, false);
     this._render();
 
     webviewView.webview.onDidReceiveMessage(msg => {
       if (msg.command === 'load') {
         this._active = msg.file;
+        // With a pin on, it moves to the sheet picked by hand.
+        if (this._pinned) this._setPinned(msg.file);
         this._renderFile(msg.file);
       }
+      if (msg.command === 'togglePin') this.togglePin();
       if (msg.command === 'search') {
         this._query = String(msg.query || '');
         this._postResults();
@@ -133,6 +151,38 @@ class CheatsheetViewProvider {
     if (!loaded) this._pendingFocus = command;
     await vscode.commands.executeCommand('cheatsheets.panel.focus');
     if (loaded) this._view.webview.postMessage({ command });
+  }
+
+  _isFollowing() {
+    return vscode.workspace.getConfiguration('cheatsheets').get('followEditor', false) === true;
+  }
+
+  // Open the sheet that matches the file in `editor`. This only changes what the panel holds: it never shows
+  // a hidden panel or takes the focus.
+  follow(editor, show = true) {
+    if (!editor || this._pinned || !this._isFollowing()) return;
+    const folder = this._getFolder();
+    if (!folder) return;
+    const { document } = editor;
+    const map = vscode.workspace.getConfiguration('cheatsheets').get('sheetMap', {});
+    const file = sheetFor(this._getFiles(folder), document.languageId, map,
+      pattern => vscode.languages.match({ pattern }, document) > 0);
+    if (!file || file === this._active) return;
+    this._active = file;
+    if (this._view && show) this._renderFile(file);
+  }
+
+  // Hold the open sheet, or release it and go back to following the editor.
+  togglePin() {
+    if (!this._isFollowing() || !(this._pinned || this._active)) return;
+    this._setPinned(this._pinned ? null : this._active);
+    this.follow(vscode.window.activeTextEditor);
+  }
+
+  _setPinned(file) {
+    this._pinned = file;
+    this._storage.update('pinnedSheet', file || undefined);
+    if (this._view) this._view.webview.postMessage({ command: 'pinned', pinned: !!file });
   }
 
   // A short message at the bottom of the panel.
@@ -207,6 +257,8 @@ class CheatsheetViewProvider {
     // Keep the open cheatsheet across refreshes; fall back to the first file.
     const active = files.includes(this._active) ? this._active : (files[0] || '');
     this._active = active || null;
+    // A pinned sheet that was deleted or renamed can't be held any longer.
+    if (this._pinned && files.length > 0 && !files.includes(this._pinned)) this._setPinned(null);
     const content = active ? this._parseFile(path.join(folder, active)) : '';
     const isHtml = active.endsWith('.html');
 
@@ -323,7 +375,28 @@ class CheatsheetViewProvider {
     top: 0;
     padding: 6px;
     background: var(--vscode-sideBar-background);
+    display: flex;
+    gap: 4px;
   }
+  #pin {
+    display: flex;
+    flex-shrink: 0;
+    padding: 3px;
+    color: var(--vscode-icon-foreground, var(--vscode-foreground));
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  #pin:hover { background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
+  #pin:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  #pin[aria-pressed="true"] {
+    color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
+    background: var(--vscode-inputOption-activeBackground);
+    border-color: var(--vscode-inputOption-activeBorder, var(--vscode-focusBorder));
+  }
+  #pin svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.2; }
+  #pin[aria-pressed="true"] svg { fill: currentColor; }
   input[type="text"] {
     width: 100%;
     min-width: 0;
@@ -498,7 +571,8 @@ class CheatsheetViewProvider {
 </head>
 <body>
   ${files.length > 0 ? `<div id="sidebar">
-    <div id="search-box"><input id="search" type="text" placeholder="Search all sheets" aria-label="Search all sheets" spellcheck="false" value="${escapeHtml(this._query)}"></div>
+    <div id="search-box"><input id="search" type="text" placeholder="Search all sheets" aria-label="Search all sheets" spellcheck="false" value="${escapeHtml(this._query)}">${this._isFollowing() ? `
+      <button id="pin" aria-label="Pin this sheet" aria-pressed="${!!this._pinned}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2.5h5M6.5 2.5v4l-2 3h7l-2-3v-4M8 9.5v4.5"/></svg></button>` : ''}</div>
     <ul id="files">${fileListItems}</ul>
     <ul id="results" hidden></ul>
   </div>` : ''}
@@ -524,9 +598,13 @@ class CheatsheetViewProvider {
 
   let findAfterLoad = null;
 
-  function openItem(item) {
-    active = item.dataset.file;
+  function setActive(file) {
+    active = file;
     document.querySelectorAll('.file-item').forEach(x => x.classList.toggle('active', x.dataset.file === active));
+  }
+
+  function openItem(item) {
+    setActive(item.dataset.file);
     findAfterLoad = Number(item.dataset.count) > 0 ? { file: active, query: byId('search').value } : null;
     vscode.postMessage({ command: 'load', file: active });
   }
@@ -542,6 +620,21 @@ class CheatsheetViewProvider {
       if (e.key === 'Enter' && e.target.matches('.file-item')) openItem(e.target);
     });
   });
+
+  // ---- Pin: hold this sheet while the panel follows the editor ----
+
+  const pin = byId('pin');
+
+  function showPin(pinned) {
+    if (!pin) return;
+    pin.setAttribute('aria-pressed', pinned);
+    pin.title = pinned ? 'Pinned. Click to follow the editor again' : 'Pin this sheet, so it stays open when you switch files';
+  }
+
+  if (pin) {
+    showPin(pin.getAttribute('aria-pressed') === 'true');
+    pin.addEventListener('click', () => vscode.postMessage({ command: 'togglePin' }));
+  }
 
   // ---- Search across all sheets ----
 
@@ -781,7 +874,11 @@ class CheatsheetViewProvider {
     if (msg.command === 'focusSearch' && search) { search.focus(); search.select(); }
     if (msg.command === 'openFind') focusFind();
     if (msg.command === 'notice') showNotice(msg.text);
+    if (msg.command === 'pinned') showPin(msg.pinned);
     if (msg.command === 'content') {
+      // The sheet may have been opened by following the editor, not from the list.
+      setActive(msg.file);
+      document.querySelectorAll('.file-item.active').forEach(x => x.scrollIntoView({ block: 'nearest' }));
       const el = document.getElementById('content');
       if (msg.isHtml) {
         el.innerHTML = '<iframe srcdoc="' + msg.html.replace(/"/g, '&quot;') + '" style="width:100%;height:100%;border:none;"></iframe>';

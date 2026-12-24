@@ -81,6 +81,11 @@
       {
         "command": "cheatsheets.find",
         "title": "Cheatsheets: Find in Open Sheet"
+      },
+      {
+        "command": "cheatsheets.togglePin",
+        "title": "Cheatsheets: Pin or Release Sheet",
+        "enablement": "config.cheatsheets.followEditor"
       }
     ],
     "configuration": {
@@ -90,6 +95,19 @@
           "type": "string",
           "default": "",
           "description": "Absolute path to the folder that holds your .md and .html cheatsheets. If empty, the first open workspace folder is used."
+        },
+        "cheatsheets.followEditor": {
+          "type": "boolean",
+          "default": false,
+          "description": "Open the matching cheatsheet when you switch files, for example python.md or 02-python.md for a Python file. The pin button in the panel holds the current sheet."
+        },
+        "cheatsheets.sheetMap": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "string"
+          },
+          "markdownDescription": "Which cheatsheet to open for a language ID or a file pattern, for example `\"shellscript\": \"terminal.md\"` or `\"*.tf\": \"terraform.md\"`. These win over matching by sheet name. Used when `#cheatsheets.followEditor#` is on."
         }
       }
     },
