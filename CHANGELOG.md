@@ -8,6 +8,8 @@
 - Code blocks in Markdown sheets have three buttons, on hover or keyboard focus: copy, insert at the cursor, and send to the terminal. Sending never presses Enter for you, and a block with several lines asks first.
 - The panel can follow the file you're editing: turn on **Cheatsheets: Follow Editor** and switching to a Python file opens `python.md` or `02-python.md`. **Cheatsheets: Sheet Map** links languages or file patterns to sheets of your choice, and a pin button holds the current sheet. Off by default.
 - Opening a sheet now always starts at the top, instead of keeping the last sheet's scroll position.
+- Fixed: text such as `<branch>` in an HTML sheet, written `&lt;branch&gt;`, disappeared. It now shows, on first open and after a refresh.
+- Cheatsheets now needs VS Code 1.106 or newer, the first version that lets every extension add a panel to the secondary sidebar. Older versions stop getting updates.
 
 ## 0.2.2
 

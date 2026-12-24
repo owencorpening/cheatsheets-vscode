@@ -341,8 +341,10 @@ class CheatsheetViewProvider {
       ? `<div class="empty"><p>No .md or .html files found in:<br><code>${escapeHtml(folder)}</code></p><button onclick="openSettings()">Change folder</button></div>`
       : '';
 
+    // srcdoc is decoded once before it is parsed, so & is escaped too (first):
+    // otherwise a sheet's &lt;branch&gt; turns into a tag and disappears.
     const initialHtml = initialIsHtml
-      ? `<iframe srcdoc="${initialContent.replace(/"/g, '&quot;')}" style="width:100%;height:100%;border:none;"></iframe>`
+      ? `<iframe srcdoc="${initialContent.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" style="width:100%;height:100%;border:none;"></iframe>`
       : initialContent;
 
     return `<!DOCTYPE html>
@@ -881,7 +883,7 @@ class CheatsheetViewProvider {
       document.querySelectorAll('.file-item.active').forEach(x => x.scrollIntoView({ block: 'nearest' }));
       const el = document.getElementById('content');
       if (msg.isHtml) {
-        el.innerHTML = '<iframe srcdoc="' + msg.html.replace(/"/g, '&quot;') + '" style="width:100%;height:100%;border:none;"></iframe>';
+        el.innerHTML = '<iframe srcdoc="' + msg.html.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '" style="width:100%;height:100%;border:none;"></iframe>';
       } else {
         el.innerHTML = msg.html;
         enableCheckboxes(msg.file);

@@ -255,6 +255,34 @@ test("the panel's own script is valid JavaScript", () => {
   assert.doesNotThrow(() => new vm.Script(scripts[0]));
 });
 
+// ---- HTML sheets in the iframe ----
+
+// The sheet as the iframe gets it: a browser decodes the srcdoc attribute once.
+function iframeSheet(html) {
+  const srcdoc = /<iframe srcdoc="([^"]*)"/.exec(html)[1];
+  return srcdoc.replace(/&(quot|amp|lt|gt);/g, (_, name) => ({ quot: '"', amp: '&', lt: '<', gt: '>' })[name]);
+}
+const ESCAPED_SHEET = '<p class="cmd">git switch &lt;branch&gt; &amp;&amp; echo "&amp;lt;"</p>';
+
+test('an HTML sheet keeps its escaped text when the panel first renders and after a refresh', () => {
+  const { view } = setup({ 'a.html': ESCAPED_SHEET });
+  assert.equal(iframeSheet(view.webview.html), ESCAPED_SHEET);
+  state.commands['cheatsheets.refresh']();
+  assert.equal(iframeSheet(view.webview.html), ESCAPED_SHEET);
+});
+
+test('an HTML sheet keeps its escaped text when the panel is updated', () => {
+  const { view } = setup({ 'a.md': '# A', 'b.html': ESCAPED_SHEET });
+  view.send({ command: 'load', file: 'b.html' });
+  const msg = view.posted.at(-1);
+  assert.equal(msg.isHtml, true);
+  // Run the panel's own line that builds the iframe from the message.
+  const line = /el\.innerHTML = '<iframe[^\n]*;/.exec(view.webview.html)[0];
+  const el = {};
+  vm.runInNewContext(line, { el, msg });
+  assert.equal(iframeSheet(el.innerHTML), ESCAPED_SHEET);
+});
+
 // ---- Code blocks: copy, insert, send to the terminal ----
 
 // Send a message from the panel, wait for it to be handled, and return the notice the panel shows.
