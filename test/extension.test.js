@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const vm = require('vm');
-const { state, fakeView, fakeEditor, fakeTerminal } = require('./vscode-mock');
+const { vscode, state, fakeView, fakeEditor, fakeTerminal } = require('./vscode-mock');
 const ext = require('../src/extension');
 
 // Stands in for VS Code's per-workspace storage.
@@ -104,7 +104,7 @@ test('moves the watcher when the folder setting changes', () => {
 test('falls back to the workspace folder when no folder is set', () => {
   const { dir } = setup({ 'a.md': '# A' });
   state.config = { folder: '' };
-  state.workspaceFolders = [{ uri: { fsPath: dir } }];
+  state.workspaceFolders = [{ uri: vscode.Uri.file(dir) }];
   const view = fakeView();
   state.provider.resolveWebviewView(view);
   assert.match(view.webview.html, /data-file="a\.md"/);
@@ -517,7 +517,7 @@ const { sheetFor } = require('../src/follow');
 
 const listedFiles = view => Array.from(view.webview.html.matchAll(/<li class="file-item[^>]* data-file="([^"]*)"/g), m => m[1]);
 const headings = view => Array.from(view.webview.html.matchAll(/<button class="group-name" aria-expanded="(\w+)" data-dir="([^"]*)"/g), m => [m[2], m[1]]);
-const uri = (...parts) => ({ fsPath: path.join(...parts) });
+const uri = (...parts) => (vscode.Uri.file(path.join(...parts)));
 const settled = () => new Promise(r => setTimeout(r, 400));
 
 // Links need a privilege on Windows that a test run may not have.

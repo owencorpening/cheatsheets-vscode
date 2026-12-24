@@ -41,6 +41,10 @@
   "activationEvents": [
     "onStartupFinished"
   ],
+  "extensionKind": [
+    "ui",
+    "workspace"
+  ],
   "main": "./src/extension.js",
   "scripts": {
     "test": "node --test test/*.test.js",
@@ -94,7 +98,7 @@
         "cheatsheets.folder": {
           "type": "string",
           "default": "",
-          "description": "Absolute path to the folder that holds your .md and .html cheatsheets. If empty, the first open workspace folder is used."
+          "description": "Absolute path to the folder that holds your .md and .html cheatsheets, on your own computer. It is used in remote windows (SSH, WSL, containers) too. A path that isn't on your computer is looked for on the remote machine. If empty, the first open workspace folder is used."
         },
         "cheatsheets.followEditor": {
           "type": "boolean",

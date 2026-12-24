@@ -1,10 +1,9 @@
 const vscode = require('vscode');
-const fs = require('fs');
-const path = require('path');
 const { marked } = require('../media/marked.cjs');
 const { SEPARATOR, INLINE_TAGS, findAll, htmlToText, searchSheets } = require('./search');
 const { sheetFor } = require('./follow');
-const { canMatter, groupSheets, isInside, isSheet, listSheets } = require('./files');
+const { groupSheets, isSheet } = require('./files');
+const { findStore, when, whenAll } = require('./store');
 const { displayName, shortName } = require('./names');
 
 let panel = null;
@@ -80,12 +79,16 @@ class CheatsheetViewProvider {
     this._pinned = storage.get('pinnedSheet', null);
     this._active = this._pinned;
     this._watcher = null;
-    this._watchedFolder = null;
+    this._watchedKey = null;
+    // Answers from a remote folder can arrive late. Each kind of request has a number, and only the newest counts.
+    this._turns = { follow: 0, load: 0, render: 0 };
     this._refreshTimer = null;
     this._query = '';
     this._texts = new Map();
+    this._reading = null;
     // The sheets found by the last look through the folder, and the groups the user has closed.
-    this._listing = { folder: null, files: [] };
+    this._store = null;
+    this._files = null;
     this._collapsed = new Set(storage.get('collapsedFolders', []));
     this._pendingFocus = null;
   }
@@ -100,45 +103,44 @@ class CheatsheetViewProvider {
   }
 
   // Watch the cheatsheets folder so added, renamed, or edited files show up without a manual Refresh.
-  _watch(folder) {
-    if (folder === this._watchedFolder) return;
+  _watch(store) {
+    const key = store && store.key;
+    if (key === this._watchedKey) return;
     if (this._watcher) this._watcher.dispose();
     this._watcher = null;
-    this._watchedFolder = folder;
-    if (!folder) return;
+    this._watchedKey = key;
+    if (!store) return;
     // Everything, not only sheets: a subfolder that is renamed or deleted is reported by its own name alone.
-    const pattern = new vscode.RelativePattern(vscode.Uri.file(folder), '**');
+    const pattern = new vscode.RelativePattern(store.uri, '**');
     this._watcher = vscode.workspace.createFileSystemWatcher(pattern);
     let sheetChanged = false;
     const later = uri => {
-      if (uri && !canMatter(folder, uri.fsPath)) return;
-      if (!uri || isSheet(uri.fsPath)) sheetChanged = true;
+      if (uri && !store.canMatter(uri)) return;
+      if (!uri || isSheet(uri.path)) sheetChanged = true;
       clearTimeout(this._refreshTimer);
       this._refreshTimer = setTimeout(() => {
         // The panel is only redrawn when there is something new to show.
-        const before = this._getFiles(folder).join('\n');
-        if (sheetChanged || this._getFiles(folder, true).join('\n') !== before) this.refresh();
+        const changed = sheetChanged;
         sheetChanged = false;
+        if (changed) return this.refresh();
+        when(this._getFiles(store), old => {
+          const before = old.join('\n');
+          return when(this._getFiles(store, true), files => { if (files.join('\n') !== before) this.refresh(); });
+        });
       }, 300);
     };
     this._watcher.onDidCreate(later);
     this._watcher.onDidDelete(later);
-    this._watcher.onDidChange(uri => { if (!uri || isSheet(uri.fsPath)) later(uri); });
+    this._watcher.onDidChange(uri => { if (!uri || isSheet(uri.path)) later(uri); });
   }
 
   resolveWebviewView(webviewView) {
     this._view = webviewView;
     webviewView.webview.options = { enableScripts: true };
-    this.follow(vscode.window.activeTextEditor, false);
-    this._render();
+    when(this.follow(vscode.window.activeTextEditor, false), () => this._render());
 
     webviewView.webview.onDidReceiveMessage(msg => {
-      if (msg.command === 'load' && this._canOpen(msg.file)) {
-        this._active = msg.file;
-        // With a pin on, it moves to the sheet picked by hand.
-        if (this._pinned) this._setPinned(msg.file);
-        this._renderFile(msg.file);
-      }
+      if (msg.command === 'load') this._load(msg.file);
       if (msg.command === 'toggleGroup') this._setCollapsed(String(msg.dir), msg.collapsed === true);
       if (msg.command === 'togglePin') this.togglePin();
       if (msg.command === 'search') {
@@ -159,6 +161,18 @@ class CheatsheetViewProvider {
     });
   }
 
+  // Open the sheet picked in the list.
+  _load(file) {
+    const turn = ++this._turns.load;
+    return when(this._canOpen(file), ok => {
+      if (!ok || turn !== this._turns.load) return;
+      this._active = file;
+      // With a pin on, it moves to the sheet picked by hand.
+      if (this._pinned) this._setPinned(file);
+      return this._renderFile(file);
+    });
+  }
+
   // Show the panel and put the cursor in the search box or the find bar.
   async focusBox(command) {
     const loaded = !!this._view;
@@ -174,16 +188,22 @@ class CheatsheetViewProvider {
   // Open the sheet that matches the file in `editor`. This only changes what the panel holds: it never shows
   // a hidden panel or takes the focus.
   follow(editor, show = true) {
+    const turn = ++this._turns.follow;
     if (!editor || this._pinned || !this._isFollowing()) return;
-    const folder = this._getFolder();
-    if (!folder) return;
-    const { document } = editor;
-    const map = vscode.workspace.getConfiguration('cheatsheets').get('sheetMap', {});
-    const file = sheetFor(this._getFiles(folder), document.languageId, map,
-      pattern => vscode.languages.match({ pattern }, document) > 0);
-    if (!file || file === this._active) return;
-    this._active = file;
-    if (this._view && show) this._renderFile(file);
+    const store = this._getStore();
+    if (!store) return;
+    const loads = this._turns.load;
+    return when(this._getFiles(store), files => {
+      // The user may have moved on, pinned a sheet or picked one by hand while a remote folder was read.
+      if (turn !== this._turns.follow || loads !== this._turns.load || this._pinned) return;
+      const { document } = editor;
+      const map = vscode.workspace.getConfiguration('cheatsheets').get('sheetMap', {});
+      const file = sheetFor(files, document.languageId, map,
+        pattern => vscode.languages.match({ pattern }, document) > 0);
+      if (!file || file === this._active) return;
+      this._active = file;
+      if (this._view && show) return this._renderFile(file);
+    });
   }
 
   // Hold the open sheet, or release it and go back to following the editor.
@@ -246,27 +266,34 @@ class CheatsheetViewProvider {
     if (this._view) this._render();
   }
 
-  _getFolder() {
-    const config = vscode.workspace.getConfiguration('cheatsheets');
-    const folder = config.get('folder', '').trim();
-    if (folder) return folder;
-    const ws = vscode.workspace.workspaceFolders;
-    return ws && ws.length > 0 ? ws[0].uri.fsPath : null;
+  // The folder in use, or null. The same one is kept while the setting and the window's folders lead to it.
+  _getStore() {
+    const setting = vscode.workspace.getConfiguration('cheatsheets').get('folder', '').trim();
+    const store = findStore(setting, vscode.workspace.workspaceFolders);
+    if (!store || !this._store || store.key !== this._store.key) {
+      this._store = store;
+      this._files = null;
+      this._texts = new Map();
+      this._reading = null;
+    }
+    return this._store;
   }
 
   // The sheets in the folder. They are looked up again on every refresh, and the watcher causes one when they
   // change, so typing a search or switching files doesn't read the whole folder each time.
-  _getFiles(folder, again = false) {
-    if (again || this._listing.folder !== folder) this._listing = { folder, files: listSheets(folder) };
-    return this._listing.files;
+  _getFiles(store, again = false) {
+    if (store !== this._store) return store.list();
+    if (again || !this._files) this._files = store.list();
+    return this._files;
   }
 
   // Only files that are listed can be opened, and only while they really are inside the cheatsheets folder.
   _canOpen(file) {
-    const folder = this._getFolder();
-    if (!folder || typeof file !== 'string') return false;
-    if (!this._getFiles(folder).includes(file) && !this._getFiles(folder, true).includes(file)) return false;
-    return isInside(folder, path.join(folder, file));
+    const store = this._getStore();
+    if (!store || typeof file !== 'string') return false;
+    const listed = when(this._getFiles(store), files => files.includes(file) ||
+      when(this._getFiles(store, true), fresh => fresh.includes(file)));
+    return when(listed, ok => ok && store.isInside(file));
   }
 
   // Remember a closed group, also after VS Code restarts.
@@ -277,55 +304,63 @@ class CheatsheetViewProvider {
   }
 
   _render() {
-    const folder = this._getFolder();
-    this._watch(folder);
-    const files = folder ? this._getFiles(folder, true) : [];
-    // Keep the open cheatsheet across refreshes; fall back to the first file.
-    const active = files.includes(this._active) ? this._active : (files[0] || '');
-    this._active = active || null;
-    // A pinned sheet that was deleted or renamed can't be held any longer.
-    if (this._pinned && files.length > 0 && !files.includes(this._pinned)) this._setPinned(null);
-    const content = active ? this._parseFile(path.join(folder, active)) : '';
-    const isHtml = active.endsWith('.html');
-
-    this._view.webview.html = this._getHtml(folder, files, active, content, isHtml);
+    const turn = ++this._turns.render;
+    const store = this._getStore();
+    this._watch(store);
+    return when(store ? this._getFiles(store, true) : [], files => {
+      if (turn !== this._turns.render) return;
+      // Keep the open cheatsheet across refreshes; fall back to the first file.
+      const active = files.includes(this._active) ? this._active : (files[0] || '');
+      this._active = active || null;
+      // A pinned sheet that was deleted or renamed can't be held any longer.
+      if (this._pinned && files.length > 0 && !files.includes(this._pinned)) this._setPinned(null);
+      return when(active ? this._readSheet(store, active) : '', content => {
+        if (turn !== this._turns.render) return;
+        // Another sheet was opened while this one was read from a remote folder.
+        if (this._active !== (active || null)) return this._render();
+        this._view.webview.html = this._getHtml(store, files, active, content, active.endsWith('.html'));
+      });
+    });
   }
 
-  _renderFile(filename) {
-    if (!this._canOpen(filename)) return;
-    const filepath = path.join(this._getFolder(), filename);
-    const content = this._parseFile(filepath);
-    const isHtml = filename.endsWith('.html');
-    this._view.webview.postMessage({ command: 'content', html: content, file: filename, isHtml });
+  _renderFile(file) {
+    const store = this._getStore();
+    return when(this._canOpen(file), ok => ok && when(this._readSheet(store, file), content => {
+      if (this._active !== file) return;
+      this._view.webview.postMessage({ command: 'content', html: content, file, isHtml: file.endsWith('.html') });
+    }));
   }
 
   _postResults() {
-    if (!this._query.trim()) return;
-    const folder = this._getFolder();
-    const results = folder ? searchSheets(this._getSheets(folder), this._query) : [];
-    this._view.webview.postMessage({ command: 'results', query: this._query, html: this._getResultsHtml(results) });
+    const query = this._query;
+    if (!query.trim()) return;
+    const store = this._getStore();
+    return when(store ? this._getSheets(store) : [], sheets => {
+      if (query !== this._query) return;
+      const results = searchSheets(sheets, query);
+      this._view.webview.postMessage({ command: 'results', query, html: this._getResultsHtml(results) });
+    });
   }
 
   // The visible text of every sheet. A sheet is only read again after it changes on disk.
-  _getSheets(folder) {
-    const texts = new Map();
-    const sheets = this._getFiles(folder).map(file => {
-      const filepath = path.join(folder, file);
-      let entry = { stamp: null, text: '' };
-      try {
-        const { mtimeMs, size } = fs.statSync(filepath);
-        const stamp = `${mtimeMs}:${size}`;
-        const known = this._texts.get(filepath);
-        if (known && known.stamp === stamp) entry = known;
-        else if (isInside(folder, filepath)) entry = { stamp, text: htmlToText(this._toHtml(filepath, fs.readFileSync(filepath, 'utf8'))) };
-      } catch {
+  _getSheets(store) {
+    // Typing a search asks for this at every key. While a remote folder is being read, they all wait for that.
+    if (this._reading) return this._reading;
+    const sheets = when(this._getFiles(store), files => whenAll(files.map(file => {
+      const known = this._texts.get(file);
+      return when(store.read(file, known && known.stamp), found => {
         // An unreadable sheet can still be found by its name.
-      }
-      texts.set(filepath, entry);
-      return { file, name: displayName(file), text: entry.text };
-    });
-    this._texts = texts;
-    return sheets;
+        let entry = { stamp: null, text: '' };
+        if (found) entry = found.raw === undefined ? known : { stamp: found.stamp, text: htmlToText(this._toHtml(file, found.raw)) };
+        return { file, entry };
+      });
+    }), read => {
+      if (store === this._store) this._texts = new Map(read.map(({ file, entry }) => [file, entry]));
+      return read.map(({ file, entry }) => ({ file, name: displayName(file), text: entry.text }));
+    }));
+    if (typeof sheets.then !== 'function') return sheets;
+    const reading = this._reading = sheets.finally(() => { if (this._reading === reading) this._reading = null; });
+    return reading;
   }
 
   _getResultsHtml(results) {
@@ -337,21 +372,19 @@ class CheatsheetViewProvider {
       </li>`).join('');
   }
 
-  _toHtml(filepath, raw) {
-    if (filepath.endsWith('.html')) return raw;
+  _toHtml(file, raw) {
+    if (file.endsWith('.html')) return raw;
     // GFM: tables, task lists (- [ ] / - [x]), strikethrough, autolinks.
     return marked.parse(raw, { gfm: true });
   }
 
-  _parseFile(filepath) {
-    try {
-      return this._toHtml(filepath, fs.readFileSync(filepath, 'utf8'));
-    } catch {
-      return '<p style="color:var(--vscode-errorForeground)">Could not read file.</p>';
-    }
+  _readSheet(store, file) {
+    return when(store.read(file), found => (found
+      ? this._toHtml(file, found.raw)
+      : '<p style="color:var(--vscode-errorForeground)">Could not read file.</p>'));
   }
 
-  _getHtml(folder, files, activeFile, initialContent, initialIsHtml = false) {
+  _getHtml(store, files, activeFile, initialContent, initialIsHtml = false) {
     const listItems = ({ files: own, groups }) => own.map(f => `
       <li class="file-item ${f === activeFile ? 'active' : ''}" data-file="${escapeHtml(f)}" title="${escapeHtml(f)}">
         ${escapeHtml(shortName(f))}
@@ -366,10 +399,11 @@ class CheatsheetViewProvider {
     }).join('');
     const fileListItems = listItems(groupSheets(files));
 
-    const noFolderMsg = !folder
+    const where = !store || !store.alsoLocal ? '' : '<br>This path isn\'t on your computer, so it was looked for on the remote machine.';
+    const noFolderMsg = !store
       ? `<div class="empty"><p>No cheatsheets folder set.</p><button onclick="openSettings()">Set cheatsheets folder</button></div>`
       : files.length === 0
-      ? `<div class="empty"><p>No .md or .html files found in:<br><code>${escapeHtml(folder)}</code></p><button onclick="openSettings()">Change folder</button></div>`
+      ? `<div class="empty"><p>No .md or .html files found in:<br><code>${escapeHtml(store.label)}</code>${where}</p><button onclick="openSettings()">Change folder</button></div>`
       : '';
 
     // srcdoc is decoded once before it is parsed, so & is escaped too (first):

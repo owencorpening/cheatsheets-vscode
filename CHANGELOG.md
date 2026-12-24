@@ -11,6 +11,8 @@
 - A linked (symlinked) file that leads outside the cheatsheets folder is no longer listed or opened.
 - Opening a sheet now always starts at the top, instead of keeping the last sheet's scroll position.
 - Fixed: text such as `<branch>` in an HTML sheet, written `&lt;branch&gt;`, disappeared. It now shows, on first open and after a refresh.
+- Your cheatsheets folder now works in remote windows too: SSH, WSL and containers ([#29](https://github.com/owencorpening/cheatsheets-vscode/issues/29)). Cheatsheets runs on your own computer, and reads a project or a folder on the remote machine through VS Code. Tested over SSH only.
+- `~` works in the **Cheatsheets: Folder** setting, for the home folder on your own computer.
 - Cheatsheets now needs VS Code 1.106 or newer, the first version that lets every extension add a panel to the secondary sidebar. Older versions stop getting updates.
 
 ## 0.2.2

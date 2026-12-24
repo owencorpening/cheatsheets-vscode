@@ -74,10 +74,10 @@ function groupSheets(sheets) {
   return root;
 }
 
-// Whether something at `target` could change the list: not when it's in a folder that is never listed.
-function canMatter(folder, target) {
-  const names = path.relative(folder, target).split(path.sep);
+// Whether something at this path inside the folder could change the list: not when it's in a folder that is
+// never listed.
+function canMatter(names) {
   return names.length - 1 <= MAX_DEPTH && !names.slice(0, -1).some(isSkipped);
 }
 
-module.exports = { MAX_DEPTH, canMatter, groupSheets, isInside, isSheet, listSheets };
+module.exports = { MAX_DEPTH, canMatter, groupSheets, isInside, isSheet, isSkipped, listSheets };
