@@ -24,6 +24,8 @@ Keep your own reference notes open while you code. Cheatsheets shows the Markdow
 
 ## Get started
 
+Cheatsheets needs VS Code 1.106 or newer: the first version that lets every extension add a panel to the secondary sidebar.
+
 1. Install **OAT Cheatsheets** from the Extensions view (search "OAT Cheatsheets", by owencorpening).
 2. Open Settings (`Ctrl+,`, Mac `Cmd+,`), search for **cheatsheets**, and set **Cheatsheets: Folder** to your cheatsheets folder, for example `C:\Users\you\cheatsheets` or `/home/you/cheatsheets`.
 3. Press **Ctrl+Alt+C** (Mac: **Ctrl+Cmd+C**) to open the panel.
