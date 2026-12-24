@@ -3,6 +3,8 @@
 .gitignore
 test/**
 scripts/**
+bin/**
+dist/**
 deploy.sh
 CLAUDE.md
 AGENTS.md
