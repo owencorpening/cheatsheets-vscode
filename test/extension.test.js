@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const vm = require('vm');
-const { state, fakeView } = require('./vscode-mock');
+const { state, fakeView, fakeEditor, fakeTerminal } = require('./vscode-mock');
 const ext = require('../src/extension');
 
 function setup(files) {
@@ -15,6 +15,7 @@ function setup(files) {
   state.executed = [];
   state.watchers = [];
   state.configListeners = [];
+  Object.assign(state, { clipboard: '', editor: null, terminal: null, newTerminals: [], warnings: [], answer: undefined });
   const context = { extensionUri: { fsPath: path.join(__dirname, '..') }, subscriptions: [] };
   ext.activate(context);
   const view = fakeView();
@@ -239,4 +240,102 @@ test("the panel's own script is valid JavaScript", () => {
   const scripts = Array.from(view.webview.html.matchAll(/<script>([\s\S]*?)<\/script>/g), m => m[1]);
   assert.equal(scripts.length, 1);
   assert.doesNotThrow(() => new vm.Script(scripts[0]));
+});
+
+// ---- Code blocks: copy, insert, send to the terminal ----
+
+// Send a message from the panel, wait for it to be handled, and return the notice the panel shows.
+async function useCode(view, command, text) {
+  const before = view.posted.length;
+  view.send({ command, text });
+  await new Promise(r => setImmediate(r));
+  const notices = view.posted.slice(before);
+  assert.ok(notices.length <= 1 && notices.every(m => m.command === 'notice'));
+  return notices.length ? notices[0].text : null;
+}
+
+test('copy puts the exact text on the clipboard and confirms it', async () => {
+  const { view } = setup({ 'a.md': '# A' });
+  const text = '  if (a < b) {\n\treturn "&amp;";\n  }\n';
+  assert.equal(await useCode(view, 'copyCode', text), 'Copied');
+  assert.equal(state.clipboard, text);
+});
+
+test('insert writes at the cursor and leaves the cursor after the text', async () => {
+  const { view } = setup({ 'a.md': '# A' });
+  state.editor = fakeEditor('one three', [4, 4]);
+  assert.equal(await useCode(view, 'insertCode', 'two\n'), 'Inserted');
+  assert.equal(state.editor.text, 'one two\nthree');
+  assert.deepEqual(state.editor.selections.map(s => [s.start, s.end]), [[8, 8]]);
+  assert.deepEqual(state.executed.at(-1), ['workbench.action.focusActiveEditorGroup']);
+});
+
+test('insert replaces the selection, at every cursor', async () => {
+  const { view } = setup({ 'a.md': '# A' });
+  state.editor = fakeEditor('old and old', [0, 3], [8, 11]);
+  await useCode(view, 'insertCode', 'newer');
+  assert.equal(state.editor.text, 'newer and newer');
+});
+
+test('insert says so when there is no editor, or the editor refuses', async () => {
+  const { view } = setup({ 'a.md': '# A' });
+  assert.match(await useCode(view, 'insertCode', 'x'), /No editor is open/);
+  state.editor = fakeEditor('locked', [0, 0]);
+  state.editor.writable = false;
+  assert.match(await useCode(view, 'insertCode', 'x'), /Could not insert/);
+  assert.equal(state.editor.text, 'locked');
+});
+
+test('one line goes to the active terminal without Enter and without asking', async () => {
+  const { view } = setup({ 'a.md': '# A' });
+  state.terminal = fakeTerminal();
+  assert.equal(await useCode(view, 'sendCode', 'git status'), 'Sent to the terminal');
+  assert.deepEqual(state.terminal.sent, [['git status', false]]);
+  assert.equal(state.terminal.shown, 1);
+  assert.equal(state.warnings.length, 0);
+  assert.equal(state.newTerminals.length, 0);
+});
+
+test('a new terminal is opened when there is none, or the active one has ended', async () => {
+  const { view } = setup({ 'a.md': '# A' });
+  await useCode(view, 'sendCode', 'ls');
+  assert.deepEqual(state.newTerminals[0].sent, [['ls', false]]);
+  state.terminal = fakeTerminal();
+  state.terminal.exitStatus = { code: 0 };
+  await useCode(view, 'sendCode', 'pwd');
+  assert.deepEqual(state.terminal.sent, []);
+  assert.deepEqual(state.newTerminals[1].sent, [['pwd', false]]);
+});
+
+test('several lines are only sent after a yes', async () => {
+  const { view } = setup({ 'a.md': '# A' });
+  for (const text of ['rm a\nrm b', 'rm a\r\nrm b', 'rm a\rrm b']) {
+    state.terminal = fakeTerminal();
+    state.answer = undefined;
+    assert.equal(await useCode(view, 'sendCode', text), null);
+    assert.deepEqual(state.terminal.sent, []);
+    assert.match(state.warnings.at(-1)[0], /2 lines/);
+    assert.equal(state.warnings.at(-1)[1].modal, true);
+    state.answer = 'Send to Terminal';
+    await useCode(view, 'sendCode', text);
+    assert.deepEqual(state.terminal.sent, [['rm a\nrm b', false]]);
+  }
+  assert.equal(state.newTerminals.length, 0);
+});
+
+test('line breaks around one command, and control characters, cannot run it', async () => {
+  const { view } = setup({ 'a.md': '# A' });
+  state.terminal = fakeTerminal();
+  await useCode(view, 'sendCode', '\n\nmake clean \n\n');
+  await useCode(view, 'sendCode', 'make\u000f all\u0003\u001b');
+  await useCode(view, 'sendCode', '\n \n');
+  assert.deepEqual(state.terminal.sent, [['make clean', false], ['make all', false]]);
+  assert.equal(state.warnings.length, 0);
+});
+
+test('HTML sheets are shown as they were, in their own frame', () => {
+  const { view } = setup({ 'a.html': '<pre><code>ls</code></pre>' });
+  assert.match(view.webview.html, /<iframe srcdoc="<pre><code>ls<\/code><\/pre>"/);
+  assert.match(view.webview.html, /let activeIsHtml = true;/);
+  assert.match(view.webview.html, /if \(!activeIsHtml\) addCodeButtons\(\);/);
 });

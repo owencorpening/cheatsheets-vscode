@@ -8,7 +8,13 @@ const state = {
   executed: [],
   watchers: [],
   configListeners: [],
-  provider: null
+  provider: null,
+  clipboard: '',
+  editor: null,
+  terminal: null,
+  newTerminals: [],
+  warnings: [],
+  answer: undefined
 };
 
 function emitter() {
@@ -18,10 +24,43 @@ function emitter() {
   return ev;
 }
 
+// A text editor holding `text`, with [start, end] offsets for each selection.
+function fakeEditor(text, ...ranges) {
+  const editor = {
+    text,
+    selections: ranges.map(([start, end]) => ({ start, end })),
+    writable: true,
+    edit(callback) {
+      if (!editor.writable) return Promise.resolve(false);
+      const edits = [];
+      callback({ replace: (range, value) => edits.push({ range, value }) });
+      let shift = 0;
+      editor.selections = edits.sort((a, b) => a.range.start - b.range.start).map(({ range, value }) => {
+        const start = range.start + shift;
+        editor.text = editor.text.slice(0, start) + value + editor.text.slice(range.end + shift);
+        shift += value.length - (range.end - range.start);
+        return { start, end: start + value.length };
+      });
+      return Promise.resolve(true);
+    }
+  };
+  return editor;
+}
+
+function fakeTerminal() {
+  return { sent: [], shown: 0, exitStatus: undefined, show() { this.shown++; }, sendText(...args) { this.sent.push(args); } };
+}
+
 const vscode = {
+  Selection: class { constructor(start, end) { this.start = start; this.end = end; } },
+  env: { clipboard: { writeText(text) { state.clipboard = text; return Promise.resolve(); } } },
   Uri: { file: p => ({ fsPath: p, scheme: 'file' }) },
   RelativePattern: class { constructor(base, pattern) { this.base = base; this.pattern = pattern; } },
   window: {
+    get activeTextEditor() { return state.editor || undefined; },
+    get activeTerminal() { return state.terminal || undefined; },
+    createTerminal() { const t = fakeTerminal(); state.newTerminals.push(t); return t; },
+    showWarningMessage(...args) { state.warnings.push(args); return Promise.resolve(state.answer); },
     registerWebviewViewProvider(id, provider) { state.provider = provider; return { dispose() {} }; }
   },
   commands: {
@@ -67,4 +106,4 @@ function fakeView() {
   return view;
 }
 
-module.exports = { vscode, state, fakeView };
+module.exports = { vscode, state, fakeView, fakeEditor, fakeTerminal };
