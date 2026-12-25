@@ -12,7 +12,7 @@ const tick = (ms = 0) => new Promise(done => setTimeout(done, ms));
 const run = id => state.commands[`cheatsheets.${id}`]();
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cheatsheets-edit-'));
 const read = (dir, name) => fs.readFileSync(path.join(dir, name), 'utf8');
-const listed = view => [...view.webview.html.matchAll(/<li class="file-item[^"]*" data-file="([^"]*)"/g)].map(m => m[1]);
+const listed = view => [...view.webview.html.matchAll(/<button class="file-item[^"]*" data-file="([^"]*)"/g)].map(m => m[1]);
 const active = view => view.webview.html.match(/class="file-item active" data-file="([^"]*)"/)?.[1];
 
 function write(dir, files) {

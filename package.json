@@ -48,7 +48,7 @@
   "main": "./src/extension.js",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "test:vscode": "npm ci --prefix test/vscode --no-audit --no-fund && node test/vscode/panel.test.js",
+    "test:vscode": "npm ci --prefix test/vscode --no-audit --no-fund && node --test --test-concurrency=1 test/vscode/*.test.js",
     "package": "npx @vscode/vsce package"
   },
   "contributes": {

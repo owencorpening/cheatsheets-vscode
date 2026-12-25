@@ -7,7 +7,7 @@
 
 [![Open VSX](https://img.shields.io/open-vsx/v/owencorpening/oat-cheatsheets)](https://open-vsx.org/extension/owencorpening/oat-cheatsheets) [![tests](https://img.shields.io/github/actions/workflow/status/owencorpening/cheatsheets-vscode/ci.yml?label=tests)](https://github.com/owencorpening/cheatsheets-vscode/actions/workflows/ci.yml) [![license](https://img.shields.io/github/license/owencorpening/cheatsheets-vscode)](https://github.com/owencorpening/cheatsheets-vscode/blob/master/LICENSE) [![status](https://img.shields.io/badge/status-stable-green)](https://github.com/owencorpening/cheatsheets-vscode)
 
-Keep your own reference notes open while you code. Cheatsheets shows the Markdown and HTML files from a folder you choose in VS Code's secondary sidebar: the list on the left, the sheet on the right. One shortcut shows it and hides it.
+Keep your own reference notes open while you code. Cheatsheets shows the Markdown and HTML files from a folder you choose in VS Code's secondary sidebar: the list on the left, the sheet on the right. In a narrow panel, the list is above the sheet. One shortcut shows it and hides it.
 
 ![The Cheatsheets panel showing a Git cheatsheet with a table, a code block, and a checklist](https://raw.githubusercontent.com/owencorpening/cheatsheets-vscode/master/images/screenshot.png)
 
@@ -41,7 +41,7 @@ The folder is saved in the **Cheatsheets: Folder** setting, where you can also t
 | What | How |
 |------|-----|
 | Show the panel, or hide the sidebar | `Ctrl+Alt+C` (Mac: `Ctrl+Cmd+C`), or **Cheatsheets: Toggle Panel** |
-| Open a cheatsheet | Click it in the list |
+| Open a cheatsheet | Click it in the list, or see [Keyboard and screen readers](#keyboard-and-screen-readers) |
 | Go back to the previous sheet | `Alt+Left` (Mac: `Ctrl+-`) in the panel, the arrow button at the top, or **Cheatsheets: Back to Previous Sheet** |
 | Edit the open sheet | The pencil button at the top of the panel, or **Cheatsheets: Edit Open Sheet** |
 | Make a new sheet | The new file button, or **Cheatsheets: New Sheet** |
@@ -67,7 +67,7 @@ In a narrow panel, the buttons at the top are in its **…** menu.
 **Images** work as in VS Code's own Markdown preview: `![Keys](img/keys.png)` shows `img/keys.png` from the sheet's folder. For a path with spaces, write `![Keys](<my pics/keys.png>)` or use `%20`. A path that starts with `/` starts at the top of your cheatsheets folder.
 
 - PNG, JPEG, GIF, WebP, SVG, AVIF, BMP and ICO, up to 20 MB each.
-- Only images inside your cheatsheets folder are shown. `../` can't lead out of it, and neither can a linked (symlinked) file or folder. An image that can't be shown has a dashed outline; point at it to see why.
+- Only images inside your cheatsheets folder are shown. `../` can't lead out of it, and neither can a linked (symlinked) file or folder. An image that can't be shown has a dashed outline and says why.
 - Images from the web (`https://...`) load from the web each time the sheet opens, as they always have. That needs a connection, and the site can see the request.
 
 **Links** to another sheet, such as `[Git](git.md)` or `[Pods](work/k8s.md#pods--services)`, open it in the panel. The part after `#` is a heading's name in lower case with dashes for spaces, as on GitHub. `[Down](#last-part)` scrolls within the sheet. Web links open in your browser.
@@ -154,6 +154,29 @@ Turn on **Cheatsheets: Follow Editor** in Settings, and switching files opens th
 - **Pin.** The pin button above the list holds the current sheet until you click it again, even after a restart.
 
 Following never opens a hidden panel or takes the cursor out of your file. The matching happens on your machine.
+
+## Keyboard and screen readers
+
+Everything in the panel works without a mouse. On a Mac, `Ctrl` is `Cmd`, unless the table says otherwise.
+
+| Keys | What they do |
+|------|------|
+| `Ctrl+Alt+C` (Mac: `Ctrl+Cmd+C`) | Show the panel, with the keyboard in it, or hide it |
+| `Tab`, `Shift+Tab` | Search box, pin button, list, sheet, and out of the panel |
+| `Up`, `Down`, `Home`, `End`, a letter | Move in the list or the search results. `Down` in the search box goes there |
+| `Enter` or `Space` | Open the sheet, or open or close the group |
+| `Right`, `Left` | Open or close a group; `Left` on a sheet goes to its group |
+| `Ctrl+F`, then `Enter`, `Shift+Enter`, `Esc` | Find in the sheet: next, previous, close |
+| `Alt+Left` (Mac: `Ctrl+-`) | Back to the previous sheet |
+| `F6`, `Shift+F6` | To the next or previous part of VS Code, from an HTML sheet too |
+
+- The keyboard stays in the list when you open a sheet, so you can look at the next one. `Tab` goes to the sheet, and the arrow keys scroll it.
+- Closing find, and a refresh, put you back where you were.
+- A screen reader hears the number of sheets found, "Copied" and the name of a sheet that opens, once each. Groups say whether they're open, checkboxes have the text of their line, and the code buttons name the block they belong to.
+- VS Code's shortcuts work inside an HTML sheet, unless the sheet's own script uses the key. The rest of an HTML sheet, such as its colours and names, is up to whoever wrote it.
+- VS Code underlines links in Markdown sheets if you turn on **Accessibility: Underline Links**.
+
+Text and controls were measured in VS Code's default light, dark and high contrast themes: at least 4.5:1 for text, code colours included, and 3:1 for icons and the focus outline. The panel has no animations. It was checked through VS Code's accessibility tree, not with a real screen reader. If yours says something odd, please [report it](https://github.com/owencorpening/cheatsheets-vscode/issues).
 
 ## Tips
 

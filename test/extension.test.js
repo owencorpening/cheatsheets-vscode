@@ -515,7 +515,7 @@ test('turning the setting on follows the file already open', () => {
 const { MAX_DEPTH, listSheets } = require('../src/files');
 const { sheetFor } = require('../src/follow');
 
-const listedFiles = view => Array.from(view.webview.html.matchAll(/<li class="file-item[^>]* data-file="([^"]*)"/g), m => m[1]);
+const listedFiles = view => Array.from(view.webview.html.matchAll(/<button class="file-item[^>]* data-file="([^"]*)"/g), m => m[1]);
 const headings = view => Array.from(view.webview.html.matchAll(/<button class="group-name" aria-expanded="(\w+)" data-dir="([^"]*)"/g), m => [m[2], m[1]]);
 const uri = (...parts) => (vscode.Uri.file(path.join(...parts)));
 const settled = () => new Promise(r => setTimeout(r, 400));
@@ -537,20 +537,20 @@ test('subfolders are groups, after the top-level sheets', () => {
   assert.deepEqual(listedFiles(view), ['a.md', 'z.md', 'home/a.md', 'work/git.md', 'work/api/rest.html']);
   assert.deepEqual(headings(view), [['home', 'true'], ['work', 'true'], ['work/api', 'true']]);
   // The list shows the short name; the path is in the tooltip.
-  assert.match(view.webview.html, /title="work\/git\.md">\s*git\s*<\/li>/);
+  assert.match(view.webview.html, /title="work\/git\.md"[^>]*>\s*git\s*<\/button>/);
 });
 
-test('a flat folder has no headings, and its list is the same as before', () => {
+test('a flat folder has no headings, and only its sheets are listed', () => {
   const { view } = setup({ 'b.md': '# B', 'a.html': '<p>a</p>' });
   assert.deepEqual(headings(view), []);
-  const list = view.webview.html.match(/<ul id="files">([\s\S]*?)<\/ul>/)[1];
+  const list = view.webview.html.match(/<ul id="files"[^>]*>([\s\S]*?)<\/ul>/)[1];
   assert.equal(list, `
-      <li class="file-item active" data-file="a.html" title="a.html">
+      <li role="none"><button class="file-item active" data-file="a.html" title="a.html" role="treeitem" tabindex="-1" aria-level="1" aria-posinset="1" aria-setsize="2" aria-selected="true">
         a
-      </li>
-      <li class="file-item " data-file="b.md" title="b.md">
+      </button></li>
+      <li role="none"><button class="file-item " data-file="b.md" title="b.md" role="treeitem" tabindex="-1" aria-level="1" aria-posinset="2" aria-setsize="2" aria-selected="false">
         b
-      </li>`);
+      </button></li>`);
 });
 
 test('sheets with the same name in different folders open separately and keep separate state', () => {
@@ -576,7 +576,7 @@ test('a closed group stays closed after a refresh and a restart, and can be open
   view.send({ command: 'toggleGroup', dir: 'work', collapsed: true });
   state.commands['cheatsheets.refresh']();
   assert.deepEqual(headings(view), [['work', 'false'], ['work/api', 'true']]);
-  assert.match(view.webview.html, /data-dir="work"[\s\S]*?<\/button>\s*<ul hidden>/);
+  assert.match(view.webview.html, /data-dir="work"[\s\S]*?<\/button>\s*<ul role="group" hidden>/);
   const restarted = setup(files, {}, storage);
   assert.deepEqual(headings(restarted.view), [['work', 'false'], ['work/api', 'true']]);
   restarted.view.send({ command: 'toggleGroup', dir: 'work', collapsed: false });

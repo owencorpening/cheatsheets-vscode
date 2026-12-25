@@ -86,6 +86,11 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+// The list is a tree, as in VS Code's Explorer: one Tab stop, and arrow keys inside. The page's script moves the stop.
+function treeItem(level, index, count, selected) {
+  return `role="treeitem" tabindex="-1" aria-level="${level}" aria-posinset="${index + 1}" aria-setsize="${count}"${selected === undefined ? '' : ` aria-selected="${selected}"`}`;
+}
+
 class CheatsheetViewProvider {
   constructor(extensionUri, storage) {
     this._extensionUri = extensionUri;
@@ -574,11 +579,11 @@ class CheatsheetViewProvider {
 
   _getResultsHtml(results) {
     if (!results.length) return '<li class="no-results">No matches</li>';
-    return results.map(({ file, name, count, snippet }) => `
-      <li class="file-item result ${file === this._active ? 'active' : ''}" tabindex="0" data-file="${escapeHtml(file)}" data-count="${count}" title="${escapeHtml(file)}">
-        <span class="result-name">${escapeHtml(name)}</span>${count > 1 ? `<span class="result-count">${count}</span>` : ''}
+    return results.map(({ file, name, count, snippet }, i) => `
+      <li role="none"><button class="file-item result ${file === this._active ? 'active' : ''}" data-file="${escapeHtml(file)}" data-count="${count}" title="${escapeHtml(file)}" ${treeItem(1, i, results.length, file === this._active)}>
+        <span class="result-name">${escapeHtml(name)}</span>${count > 1 ? `<span class="result-count">${count}</span><span class="spoken"> matches</span>` : ''}
         ${snippet ? `<span class="result-text">${escapeHtml(snippet.before)}<mark>${escapeHtml(snippet.match)}</mark>${escapeHtml(snippet.after)}</span>` : ''}
-      </li>`).join('');
+      </button></li>`).join('');
   }
 
   // For search only the text counts, so colouring the code is skipped: it takes longer than the rest.
@@ -596,15 +601,15 @@ class CheatsheetViewProvider {
   }
 
   _getHtml(store, files, activeFile, initialContent, initialIsHtml = false) {
-    const listItems = ({ files: own, groups }) => own.map(f => `
-      <li class="file-item ${f === activeFile ? 'active' : ''}" data-file="${escapeHtml(f)}" title="${escapeHtml(f)}">
+    const listItems = ({ files: own, groups }, level = 1) => own.map((f, i) => `
+      <li role="none"><button class="file-item ${f === activeFile ? 'active' : ''}" data-file="${escapeHtml(f)}" title="${escapeHtml(f)}" ${treeItem(level, i, own.length + groups.length, f === activeFile)}>
         ${escapeHtml(shortName(f))}
-      </li>`).join('') + groups.map(group => {
+      </button></li>`).join('') + groups.map((group, i) => {
       const open = !this._collapsed.has(group.dir);
       return `
-      <li class="group">
-        <button class="group-name" aria-expanded="${open}" data-dir="${escapeHtml(group.dir)}" title="${escapeHtml(group.dir)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg><span>${escapeHtml(group.name)}</span></button>
-        <ul${open ? '' : ' hidden'}>${listItems(group)}
+      <li class="group" role="none">
+        <button class="group-name" aria-expanded="${open}" data-dir="${escapeHtml(group.dir)}" title="${escapeHtml(group.dir)}" ${treeItem(level, own.length + i, own.length + groups.length)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg><span>${escapeHtml(group.name)}</span></button>
+        <ul role="group"${open ? '' : ' hidden'}>${listItems(group, level + 1)}
         </ul>
       </li>`;
     }).join('');
@@ -620,11 +625,11 @@ class CheatsheetViewProvider {
     // srcdoc is decoded once before it is parsed, so & is escaped too (first):
     // otherwise a sheet's &lt;branch&gt; turns into a tag and disappears.
     const initialHtml = initialIsHtml
-      ? `<iframe srcdoc="${initialContent.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" style="width:100%;height:100%;border:none;"></iframe>`
+      ? `<iframe srcdoc="${initialContent.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" title="${escapeHtml(displayName(activeFile))}" style="width:100%;height:100%;border:none;"></iframe>`
       : initialContent;
 
     return `<!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <style>
@@ -645,9 +650,14 @@ class CheatsheetViewProvider {
     background: var(--vscode-sideBar-background);
     border-right: 1px solid var(--vscode-sideBarSectionHeader-border, #444);
     overflow-y: auto;
+    /* The search box stays at the top. Keep it off the item that has the focus. */
+    scroll-padding-top: 40px;
     flex-shrink: 0;
   }
   [hidden] { display: none !important; }
+  /* For screen readers only. */
+  .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  :focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
   #search-box {
     position: sticky;
     top: 0;
@@ -667,7 +677,6 @@ class CheatsheetViewProvider {
     cursor: pointer;
   }
   #pin:hover { background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
-  #pin:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
   #pin[aria-pressed="true"] {
     color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
     background: var(--vscode-inputOption-activeBackground);
@@ -686,11 +695,17 @@ class CheatsheetViewProvider {
     border: 1px solid var(--vscode-input-border, transparent);
     border-radius: 2px;
   }
-  input[type="text"]::placeholder { color: var(--vscode-input-placeholderForeground); }
+  input[type="text"]::placeholder { color: color-mix(in srgb, var(--vscode-input-foreground) 75%, var(--vscode-input-background)); opacity: 1; }
   input[type="text"]:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
   #sidebar ul { list-style: none; padding: 4px 0; }
   .file-item {
+    display: block;
+    width: 100%;
     padding: 6px 10px;
+    font-family: inherit;
+    text-align: left;
+    background: none;
+    border: none;
     cursor: pointer;
     font-size: 12px;
     white-space: nowrap;
@@ -698,14 +713,12 @@ class CheatsheetViewProvider {
     text-overflow: ellipsis;
     border-left: 2px solid transparent;
     color: var(--vscode-foreground);
-    opacity: 0.75;
   }
-  .file-item:hover { background: var(--vscode-list-hoverBackground); opacity: 1; }
+  .file-item:hover { background: var(--vscode-list-hoverBackground); }
   .file-item.active {
     background: var(--vscode-list-activeSelectionBackground);
     color: var(--vscode-list-activeSelectionForeground);
     border-left-color: var(--vscode-focusBorder);
-    opacity: 1;
   }
   #sidebar .group ul { padding: 0 0 0 10px; }
   .group-name {
@@ -724,21 +737,28 @@ class CheatsheetViewProvider {
     cursor: pointer;
   }
   .group-name:hover { background: var(--vscode-list-hoverBackground); }
-  .group-name:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
   .group-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .group-name svg { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.4; }
   .group-name[aria-expanded="true"] svg { transform: rotate(90deg); }
   .file-item.result { white-space: normal; }
-  .file-item:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  /* The full name of the item the keyboard is on, as there's no pointing at it for a tooltip. */
+  .file-item:focus-visible, .group-name:focus-visible span { white-space: normal; overflow-wrap: anywhere; }
+  .file-item.active:focus-visible { outline-color: var(--vscode-list-activeSelectionForeground, var(--vscode-focusBorder)); }
   .result-name { font-weight: 600; overflow-wrap: anywhere; }
-  .result-count { float: right; margin-left: 6px; font-size: 11px; opacity: 0.8; }
+  .result-count { float: right; margin-left: 6px; font-size: 11px; }
   .result-text { display: block; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
   .no-results { padding: 6px 10px; font-size: 12px; color: var(--vscode-descriptionForeground); }
-  mark { color: inherit; background: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33)); }
+  /* One text colour in every match: a link's or a code colour can be hard to read on the match's background. */
+  mark { color: var(--vscode-foreground); background: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33)); }
   mark.current {
-    background: var(--vscode-editor-findMatchBackground, #9e6a03);
+    /* As in an HTML sheet. The theme's own colour for this suits an editor's text, not all of a sheet's. */
+    color: #000;
+    background: #ff9632;
     outline: 1px solid var(--vscode-focusBorder);
   }
+  /* The high contrast themes mark matches with lines, not colours. */
+  body.vscode-high-contrast mark { color: var(--vscode-foreground); background: var(--vscode-sideBar-background); outline: 1px dashed var(--vscode-contrastActiveBorder, var(--vscode-focusBorder)); }
+  body.vscode-high-contrast mark.current { outline: 2px solid var(--vscode-contrastActiveBorder, var(--vscode-focusBorder)); }
   #main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   #find-bar {
     display: flex;
@@ -752,6 +772,8 @@ class CheatsheetViewProvider {
   #find-bar #find-input { flex: 1 1 110px; width: auto; }
   #find-status { font-size: 11px; white-space: nowrap; color: var(--vscode-descriptionForeground); }
   #find-bar button {
+    min-width: 24px;
+    min-height: 24px;
     padding: 2px 6px;
     font-size: 12px;
     color: var(--vscode-foreground);
@@ -788,6 +810,7 @@ class CheatsheetViewProvider {
     overflow-x: auto;
     margin: 0.6em 0;
   }
+  #content pre:focus-visible { outline-color: var(--vscode-foreground); }
   #content pre code { background: none; padding: 0; color: var(--vscode-foreground); }
   /* A high contrast theme's colour for inline code is only readable on its own background. */
   body.vscode-high-contrast #content :not(pre) > code { background: var(--vscode-textPreformat-background, var(--vscode-textCodeBlock-background)); }
@@ -817,7 +840,6 @@ ${HIGHLIGHT_CSS}
     cursor: pointer;
   }
   .code-actions button:hover { background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
-  .code-actions button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
   .code-actions svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.2; }
   #notice {
     position: fixed;
@@ -830,7 +852,8 @@ ${HIGHLIGHT_CSS}
     border: 1px solid var(--vscode-widget-border, #444);
     border-radius: 4px;
   }
-  #notice:empty { display: none; }
+  /* Kept in the page while empty: a screen reader may miss text in a box that appears together with it. */
+  #notice:empty { padding: 0; border: none; }
   #content table {
     border-collapse: collapse;
     width: 100%;
@@ -843,7 +866,8 @@ ${HIGHLIGHT_CSS}
     text-align: left;
   }
   #content th { background: var(--vscode-textCodeBlock-background); font-weight: 600; }
-  #content:focus { outline: none; }
+  #content:focus:not(:focus-visible) { outline: none; }
+  #content:focus-visible, #content.frame-focus { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
   #content img { max-width: 100%; }
   #content img.no-image { padding: 2px 6px; border: 1px dashed var(--vscode-widget-border, #888); font-size: 0.9em; }
   #content a { color: var(--vscode-textLink-foreground); }
@@ -851,7 +875,6 @@ ${HIGHLIGHT_CSS}
     border-left: 3px solid var(--vscode-focusBorder);
     padding-left: 10px;
     margin: 0.5em 0;
-    opacity: 0.85;
   }
   #content hr { border: none; border-top: 1px solid var(--vscode-widget-border); margin: 0.8em 0; }
   .empty {
@@ -872,26 +895,39 @@ ${HIGHLIGHT_CSS}
     font-size: 11px;
   }
   .empty code { font-size: 11px; word-break: break-all; }
+  /* Too narrow for both side by side, also when zoomed in: the list goes above the sheet. */
+  @media (max-width: 339px) {
+    body { flex-direction: column; }
+    #sidebar {
+      width: 100%;
+      max-width: none;
+      max-height: 40%;
+      border-right: none;
+      border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, #444);
+    }
+    #main { min-height: 0; }
+  }
 </style>
 </head>
 <body>
-  ${files.length > 0 ? `<div id="sidebar">
+  ${files.length > 0 ? `<div id="sidebar" role="navigation" aria-label="Cheatsheets">
     <div id="search-box"><input id="search" type="text" placeholder="Search all sheets" aria-label="Search all sheets" spellcheck="false" value="${escapeHtml(this._query)}">${this._isFollowing() ? `
       <button id="pin" aria-label="Pin this sheet" aria-pressed="${!!this._pinned}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2.5h5M6.5 2.5v4l-2 3h7l-2-3v-4M8 9.5v4.5"/></svg></button>` : ''}</div>
-    <ul id="files">${fileListItems}</ul>
-    <ul id="results" hidden></ul>
+    <ul id="files" role="tree" aria-label="Sheets">${fileListItems}</ul>
+    <ul id="results" role="tree" aria-label="Search results" hidden></ul>
   </div>` : ''}
   <div id="main">
-    <div id="find-bar" hidden>
+    <div id="find-bar" role="search" aria-label="Find in this sheet" hidden>
       <input id="find-input" type="text" placeholder="Find in this sheet" aria-label="Find in this sheet" spellcheck="false">
       <span id="find-status" role="status"></span>
       <button id="find-prev" title="Previous match (Shift+Enter)" aria-label="Previous match">&#8593;</button>
       <button id="find-next" title="Next match (Enter)" aria-label="Next match">&#8595;</button>
-      <button id="find-close" title="Close (Esc)" aria-label="Close">&#10005;</button>
+      <button id="find-close" title="Close (Esc)" aria-label="Close find">&#10005;</button>
     </div>
-    <div id="content" tabindex="-1">${noFolderMsg || initialHtml}</div>
+    <div id="content" lang=""${activeFile ? ` role="region" aria-label="${escapeHtml(displayName(activeFile))}"` : ''} tabindex="${activeFile && !initialIsHtml ? 0 : -1}">${noFolderMsg || initialHtml}</div>
   </div>
   <div id="notice" role="status"></div>
+  <div id="spoken" class="spoken" role="status"></div>
 <script>
   const vscode = acquireVsCodeApi();
   let active = ${JSON.stringify(activeFile).replace(/</g, '\\u003c')};
@@ -905,7 +941,65 @@ ${HIGHLIGHT_CSS}
 
   function setActive(file) {
     active = file;
-    document.querySelectorAll('.file-item').forEach(x => x.classList.toggle('active', x.dataset.file === active));
+    document.querySelectorAll('.file-item').forEach(x => {
+      x.classList.toggle('active', x.dataset.file === active);
+      x.setAttribute('aria-selected', x.dataset.file === active);
+    });
+    setTabStops();
+  }
+
+  const sheetName = file => file.replace(/\\.(md|html)$/, '');
+
+  // ---- The list by keyboard: one Tab stop, and arrow keys inside, as in the Explorer ----
+
+  const trees = ['files', 'results'].map(byId).filter(Boolean);
+  const itemsOf = tree => Array.from(tree.querySelectorAll('[role="treeitem"]')).filter(x => !x.parentElement.closest('ul[hidden]') || tree.hidden);
+
+  function setTabStop(tree, item) {
+    tree.querySelectorAll('[role="treeitem"][tabindex="0"]').forEach(x => { if (x !== item) x.tabIndex = -1; });
+    if (item) item.tabIndex = 0;
+  }
+
+  // On the item that has the focus, or else the open sheet, the closed group it's in, or the first item.
+  function setTabStops() {
+    trees.forEach(tree => {
+      const items = itemsOf(tree);
+      const open = tree.querySelector('.file-item.active');
+      let stop = items.find(x => x === document.activeElement) || items.find(x => x === open);
+      for (let up = open && open.closest('ul'); !stop && up && up !== tree; up = up.parentElement.closest('ul')) {
+        stop = items.find(x => x === up.previousElementSibling);
+      }
+      setTabStop(tree, stop || items[0]);
+    });
+  }
+
+  const tabStop = tree => tree && tree.querySelector('[role="treeitem"][tabindex="0"]');
+  const shownTree = () => trees.find(tree => !tree.hidden);
+
+  function treeKeys(e) {
+    const item = e.target.closest('[role="treeitem"]');
+    if (!item || e.ctrlKey || e.altKey || e.metaKey) return;
+    const items = itemsOf(e.currentTarget);
+    const at = items.indexOf(item);
+    const open = item.getAttribute('aria-expanded');
+    let to = null;
+    if (e.key === 'ArrowDown') to = items[at + 1];
+    else if (e.key === 'ArrowUp') to = items[at - 1];
+    else if (e.key === 'Home') to = items[0];
+    else if (e.key === 'End') to = items[items.length - 1];
+    else if (e.key === 'ArrowRight') {
+      if (open === 'false') toggleGroup(item);
+      else if (open === 'true') to = item.nextElementSibling.querySelector('[role="treeitem"]');
+    } else if (e.key === 'ArrowLeft') {
+      if (open === 'true') toggleGroup(item);
+      else if (item.closest('ul').getAttribute('role') === 'group') to = item.closest('ul').previousElementSibling;
+    } else if (e.key.length === 1 && e.key !== ' ') {
+      // The next item that starts with the letter.
+      const starts = x => x.textContent.trim().toLowerCase().startsWith(e.key.toLowerCase());
+      to = items.slice(at + 1).concat(items.slice(0, at)).find(starts);
+    } else return;
+    e.preventDefault();
+    if (to) to.focus();
   }
 
   function openItem(item) {
@@ -919,6 +1013,7 @@ ${HIGHLIGHT_CSS}
     const collapsed = heading.getAttribute('aria-expanded') === 'true';
     heading.setAttribute('aria-expanded', String(!collapsed));
     heading.nextElementSibling.hidden = collapsed;
+    setTabStops();
     vscode.postMessage({ command: 'toggleGroup', dir: heading.dataset.dir, collapsed });
   }
 
@@ -931,9 +1026,8 @@ ${HIGHLIGHT_CSS}
       const item = e.target.closest('.file-item');
       if (item) openItem(item);
     });
-    list.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && e.target.matches('.file-item')) openItem(e.target);
-    });
+    list.addEventListener('keydown', treeKeys);
+    list.addEventListener('focusin', e => setTabStop(list, e.target.closest('[role="treeitem"]')));
   });
 
   // ---- Pin: hold this sheet while the panel follows the editor ----
@@ -955,6 +1049,8 @@ ${HIGHLIGHT_CSS}
 
   const search = byId('search');
   let searchTimer = null;
+  // The user typed a search, so its results are announced. A refresh brings them back without a word.
+  let resultsWanted = false;
 
   function runSearch() {
     clearTimeout(searchTimer);
@@ -967,9 +1063,11 @@ ${HIGHLIGHT_CSS}
 
   function showFileList() {
     vscode.postMessage({ command: 'search', query: '' });
+    const focused = byId('results').contains(document.activeElement);
     byId('results').hidden = true;
     byId('results').innerHTML = '';
     byId('files').hidden = false;
+    if (focused) search.focus();
   }
 
   function clearSearch() {
@@ -981,17 +1079,32 @@ ${HIGHLIGHT_CSS}
   function showResults(msg) {
     // Skip results for a search that has since been changed or cleared.
     if (!search || msg.query !== search.value || !msg.query.trim()) return;
-    byId('results').innerHTML = msg.html;
-    byId('results').hidden = false;
+    const list = byId('results');
+    list.innerHTML = msg.html;
+    list.hidden = false;
     byId('files').hidden = true;
+    const count = list.querySelectorAll('.file-item').length;
+    // A tree without items isn't one.
+    if (count) list.setAttribute('role', 'tree');
+    else list.removeAttribute('role');
+    setTabStops();
+    if (resultsWanted) say(!count ? 'No matches' : count === 1 ? '1 sheet found' : count + ' sheets found', 400);
+    resultsWanted = false;
+    restoreFocus();
   }
 
   if (search) {
     search.addEventListener('input', () => {
       clearTimeout(searchTimer);
+      clearTimeout(sayTimer);
+      resultsWanted = true;
       searchTimer = setTimeout(runSearch, search.value.trim() ? 150 : 0);
     });
     search.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' && tabStop(shownTree())) {
+        e.preventDefault();
+        tabStop(shownTree()).focus();
+      }
       if (e.key !== 'Enter') return;
       const first = byId('results').querySelector('.file-item');
       if (first && !byId('results').hidden) openItem(first);
@@ -1171,12 +1284,28 @@ ${HIGHLIGHT_CSS}
     runFind();
   }
 
+  // What had the focus before the find box took it.
+  let beforeFind = null;
+
   function closeFind() {
+    const focused = byId('find-bar').contains(document.activeElement);
     byId('find-bar').hidden = true;
     clearMarks();
+    if (focused && beforeFind && beforeFind.isConnected && beforeFind.getClientRects().length) beforeFind.focus({ preventScroll: true });
+    else if (focused) focusSheet();
+    beforeFind = null;
+  }
+
+  // The sheet itself, so the arrow keys scroll it. An HTML sheet scrolls inside its frame.
+  function focusSheet() {
+    (activeIsHtml && frame() ? frame() : byId('content')).focus({ preventScroll: true });
   }
 
   function focusFind() {
+    let from = document.activeElement;
+    // In an HTML sheet, the control inside it.
+    if (activeIsHtml && from === frame()) from = sheetPage().activeElement && sheetPage().activeElement !== sheetPage().body ? sheetPage().activeElement : from;
+    if (from !== document.body && !byId('find-bar').contains(from)) beforeFind = from;
     openFind();
     byId('find-input').focus();
     byId('find-input').select();
@@ -1229,6 +1358,16 @@ ${HIGHLIGHT_CSS}
     if (!target && fragment && fragment.toLowerCase() !== 'top') return showNotice('There is no heading called ' + fragment + ' in this sheet');
     place = () => (target ? target.scrollIntoView() : scroller().scrollTo(0, 0));
     place();
+    if (target && byId('content').contains(document.activeElement)) focusHeading(target);
+  }
+
+  // After a link was followed, Tab and a screen reader go on from where it leads.
+  function focusHeading(target) {
+    target.focus({ preventScroll: true });
+    if (target.ownerDocument.activeElement === target) return;
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true });
   }
 
   // An element of the sheet by its id, not one of the panel's own.
@@ -1269,13 +1408,14 @@ ${HIGHLIGHT_CSS}
     sheetImages().filter(img => img.dataset.sheetSrc === msg.src).forEach(img => {
       img.classList.toggle('no-image', !msg.url);
       if (msg.url) {
-        if (img.dataset.problem) { img.removeAttribute('title'); delete img.dataset.problem; }
+        if (img.dataset.problem) { img.alt = img.dataset.alt; delete img.dataset.problem; }
         img.onload = () => { if (place) place(); };
         img.src = msg.url;
       } else {
         img.removeAttribute('src');
-        if (!img.alt) img.alt = msg.src;
-        img.title = msg.problem;
+        // The reason is shown in the image's place, where everyone can read it.
+        if (!img.dataset.problem) img.dataset.alt = img.alt;
+        img.alt = (img.dataset.alt ? img.dataset.alt + '. ' : '') + msg.problem;
         img.dataset.problem = 'yes';
       }
     });
@@ -1318,6 +1458,33 @@ ${HIGHLIGHT_CSS}
   }
   document.addEventListener('keydown', backKey);
 
+  // VS Code hears keys in the panel's own page, not in a frame inside it. Without this, F1, F6 and every other
+  // shortcut would do nothing in an HTML sheet, and one that uses Tab itself could not be left by keyboard.
+  function passOn(e) {
+    const { key, code, keyCode, location, repeat, ctrlKey, shiftKey, altKey, metaKey } = e;
+    const copy = new KeyboardEvent('keydown', { key, code, keyCode, location, repeat, ctrlKey, shiftKey, altKey, metaKey, cancelable: true });
+    if (!window.dispatchEvent(copy)) e.preventDefault();
+  }
+
+  // The outline that shows an HTML sheet has the keyboard, unless a control inside shows its own.
+  let usedKeys = false;
+  window.addEventListener('keydown', () => { usedKeys = true; }, true);
+  window.addEventListener('mousedown', () => { usedKeys = false; }, true);
+
+  function showFrameFocus(box) {
+    const page = box.contentDocument;
+    const update = () => {
+      if (document.activeElement === box && page.hasFocus()) rememberFocus();
+      const own = page.activeElement && page.activeElement !== page.body;
+      byId('content').classList.toggle('frame-focus', usedKeys && document.activeElement === box && page.hasFocus() && !own);
+    };
+    page.addEventListener('mousedown', () => { usedKeys = false; update(); }, true);
+    page.addEventListener('keydown', () => { usedKeys = true; }, true);
+    ['focusin', 'focusout'].forEach(type => page.addEventListener(type, () => setTimeout(update)));
+    ['focus', 'blur'].forEach(type => box.contentWindow.addEventListener(type, () => setTimeout(update)));
+    update();
+  }
+
   // An HTML sheet's page, once it's there: its images, its links, and the panel's keys unless it uses them itself.
   function setUpFrame(ready) {
     const box = frame();
@@ -1330,7 +1497,9 @@ ${HIGHLIGHT_CSS}
       page.addEventListener('keydown', e => {
         if (!e.defaultPrevented) backKey(e);
         if (!e.defaultPrevented) findKeys(e);
+        if (!e.defaultPrevented && e.isTrusted) passOn(e);
       });
+      showFrameFocus(box);
       ['wheel', 'mousedown', 'keydown', 'touchstart'].forEach(type => page.addEventListener(type, stopPlacing, { capture: true, passive: true }));
       ready();
       // The find bar can be opened before the sheet is there.
@@ -1338,7 +1507,7 @@ ${HIGHLIGHT_CSS}
     }, { once: true });
   }
 
-  if (activeIsHtml) setUpFrame(() => {});
+  if (activeIsHtml) setUpFrame(() => restoreFocus());
   else askForImages(takeImages(byId('content')));
 
   function enableCheckboxes(file) {
@@ -1346,6 +1515,12 @@ ${HIGHLIGHT_CSS}
     const checks = state[file] || {};
     document.querySelectorAll('#content input[type="checkbox"]').forEach((cb, i) => {
       cb.disabled = false;
+      const name = cb.closest('li') && cb.closest('li').cloneNode(true);
+      if (name) {
+        // The item's own text, without the lists inside it.
+        name.querySelectorAll('ul, ol').forEach(x => x.remove());
+        cb.setAttribute('aria-label', name.textContent.trim().replace(/\\s+/g, ' ') || 'Item ' + (i + 1));
+      }
       if (checks[i] !== undefined) cb.checked = checks[i];
       cb.addEventListener('change', () => {
         const s = vscode.getState() || {};
@@ -1374,7 +1549,9 @@ ${HIGHLIGHT_CSS}
       CODE_ACTIONS.forEach(([command, label, icon]) => {
         const button = document.createElement('button');
         button.title = label;
-        button.setAttribute('aria-label', label);
+        // Which block, as a sheet can have many.
+        const first = pre.textContent.trim().split('\\n')[0];
+        button.setAttribute('aria-label', label + ': ' + (first.length > 40 ? first.slice(0, 40) + '…' : first));
         button.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true">' + icon + '</svg>';
         button.addEventListener('click', () => {
           // Markdown rendering ends every block with a line break that isn't part of the code.
@@ -1392,10 +1569,58 @@ ${HIGHLIGHT_CSS}
 
   function showNotice(text) {
     clearTimeout(noticeTimer);
+    clearTimeout(sayTimer);
     byId('notice').textContent = text;
     // Longer messages stay longer.
     noticeTimer = setTimeout(() => { byId('notice').textContent = ''; }, Math.max(2000, text.length * 70));
   }
+
+  // For a screen reader only. Said once, and only if nothing newer comes first.
+  let sayTimer = null;
+
+  function say(text, wait) {
+    clearTimeout(sayTimer);
+    byId('spoken').textContent = '';
+    sayTimer = setTimeout(() => { if (document.hasFocus()) byId('spoken').textContent = text; }, wait);
+  }
+
+  // ---- Keeping the keyboard's place ----
+
+  // A refresh draws the whole panel again, and showing the panel gives the focus to its page but to nothing in it.
+  // So what last had the focus is remembered, and gets it back. No sheet can have this name.
+  const FOCUS = '/focus';
+  const stops = () => Array.from(byId('content').querySelectorAll('a[href], button, input, [tabindex="0"]'));
+
+  function rememberFocus() {
+    const at = document.activeElement;
+    let now = null;
+    if (at.matches('[role="treeitem"]')) now = { list: at.closest('[role="tree"]').id, file: at.dataset.file, dir: at.dataset.dir };
+    else if (byId('content').contains(at)) now = { sheet: active, stop: stops().indexOf(at), text: at.outerHTML.slice(0, 200) };
+    else if (at.id) now = { id: at.id };
+    if (now) vscode.setState({ ...vscode.getState(), [FOCUS]: now });
+  }
+  document.addEventListener('focusin', rememberFocus);
+
+  function restoreFocus() {
+    if (!document.hasFocus() || document.activeElement !== document.body) return;
+    const last = (vscode.getState() || {})[FOCUS] || {};
+    const same = x => x.dataset.file === last.file && x.dataset.dir === last.dir;
+    let to = null;
+    if (last.sheet && last.sheet === active) {
+      to = stops()[last.stop];
+      if (!to || to.outerHTML.slice(0, 200) !== last.text) return focusSheet();
+    } else if (last.list) {
+      // Search results come a moment after the panel, and this runs again then.
+      if (last.list === 'results' && search && search.value.trim() && byId('results').hidden) return;
+      to = shownTree() && itemsOf(shownTree()).find(same);
+    } else if (last.id && byId(last.id) && !byId(last.id).closest('[hidden]')) {
+      to = byId(last.id);
+    }
+    to = to || tabStop(shownTree()) || byId('content').querySelector('button');
+    if (to) to.focus({ preventScroll: true });
+  }
+
+  setTabStops();
 
   // A new sheet may be far down the list.
   document.querySelectorAll('.file-item.active').forEach(x => x.scrollIntoView({ block: 'nearest' }));
@@ -1415,6 +1640,7 @@ ${HIGHLIGHT_CSS}
 
   window.addEventListener('focus', () => {
     if (boxAsked && document.activeElement === document.body) boxAsked.focus();
+    else restoreFocus();
   });
   window.addEventListener('mousedown', () => { boxAsked = null; }, true);
 
@@ -1437,12 +1663,20 @@ ${HIGHLIGHT_CSS}
       document.querySelectorAll('.file-item.active').forEach(x => x.scrollIntoView({ block: 'nearest' }));
       const el = document.getElementById('content');
       // The link that was followed goes away with its sheet, so keep the keyboard here.
-      if (el !== document.activeElement && el.contains(document.activeElement)) el.focus({ preventScroll: true });
+      const inSheet = el.contains(document.activeElement);
+      el.classList.remove('frame-focus');
+      el.setAttribute('aria-label', sheetName(msg.file));
+      // An HTML sheet's frame is the place to stop at, not the box around it.
+      el.tabIndex = msg.isHtml ? -1 : 0;
+      if (inSheet && el !== document.activeElement) el.focus({ preventScroll: true });
+      else say(sheetName(msg.file) + ' opened', 100);
       activeIsHtml = msg.isHtml;
       if (msg.isHtml) {
         el.innerHTML = '<iframe srcdoc="' + msg.html.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '" style="width:100%;height:100%;border:none;"></iframe>';
+        frame().title = sheetName(msg.file);
         const wanted = findAfterLoad && findAfterLoad.file === msg.file ? findAfterLoad.query : null;
         setUpFrame(() => {
+          if (document.activeElement === el) focusSheet();
           setPlace(msg);
           if (!wanted) return;
           byId('find-input').value = wanted;
@@ -1472,6 +1706,8 @@ ${HIGHLIGHT_CSS}
     }
   });
 
+  // VS Code may have given the page the focus already.
+  restoreFocus();
   vscode.postMessage({ command: 'ready' });
 
   // The buttons shown when there are no sheets.
