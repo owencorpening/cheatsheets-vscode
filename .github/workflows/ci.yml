@@ -30,6 +30,29 @@ jobs:
           name: cheatsheets-vsix
           path: cheatsheets.vsix
 
+  vscode:
+    name: Panel in a real VS Code
+    # Linux only: there VS Code runs without a screen.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # The VS Code the tests run in: the oldest one package.json supports.
+      - uses: actions/cache@v6
+        with:
+          path: test/vscode/.vscode-test
+          key: vscode-test-${{ runner.os }}-${{ hashFiles('package.json') }}
+      - run: npm run test:vscode
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: vscode-test-failures
+          path: test/vscode/failures
+          if-no-files-found: ignore
+
   private-names:
     name: Private names check
     runs-on: ubuntu-latest
