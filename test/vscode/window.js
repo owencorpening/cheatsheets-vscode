@@ -109,7 +109,11 @@ async function openWindow(sheets) {
   // Also when the run is stopped halfway.
   function stop() {
     kill();
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    // VS Code's processes take a moment to end, and may still write here until then.
+    for (let i = 0; i < 20 && fs.existsSync(root); i++) {
+      try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* again */ }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
   }
   process.on('exit', stop);
   ['SIGINT', 'SIGTERM'].forEach(signal => process.once(signal, () => process.exit(1)));
