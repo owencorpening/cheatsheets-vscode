@@ -90,8 +90,45 @@
         "command": "cheatsheets.togglePin",
         "title": "Cheatsheets: Pin or Release Sheet",
         "enablement": "config.cheatsheets.followEditor"
+      },
+      {
+        "command": "cheatsheets.edit",
+        "title": "Edit Open Sheet",
+        "category": "Cheatsheets",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "cheatsheets.new",
+        "title": "New Sheet",
+        "category": "Cheatsheets",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "cheatsheets.chooseFolder",
+        "title": "Choose Folder",
+        "category": "Cheatsheets",
+        "icon": "$(folder-opened)"
       }
     ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "cheatsheets.edit",
+          "when": "view == cheatsheets.panel",
+          "group": "navigation@1"
+        },
+        {
+          "command": "cheatsheets.new",
+          "when": "view == cheatsheets.panel",
+          "group": "navigation@2"
+        },
+        {
+          "command": "cheatsheets.chooseFolder",
+          "when": "view == cheatsheets.panel",
+          "group": "navigation@3"
+        }
+      ]
+    },
     "configuration": {
       "title": "Cheatsheets",
       "properties": {

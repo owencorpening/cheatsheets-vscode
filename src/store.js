@@ -13,6 +13,11 @@ const isPromise = value => !!value && typeof value.then === 'function';
 const when = (value, next) => (isPromise(value) ? value.then(next) : next(value));
 const whenAll = (values, next) => (values.some(isPromise) ? Promise.all(values).then(next) : next(values));
 
+// Why a new sheet couldn't be made, as an error's code.
+const CLASH = 'CLASH';
+const NO_FOLDER = 'NO_FOLDER';
+const coded = code => Object.assign(new Error(code), { code });
+
 class LocalStore {
   constructor(folder) {
     this.folder = folder;
@@ -46,6 +51,30 @@ class LocalStore {
   canMatter(uri) {
     return canMatter(path.relative(this.folder, uri.fsPath).split(path.sep));
   }
+
+  at(name) {
+    return vscode.Uri.file(path.join(this.folder, name));
+  }
+
+  // The name a file would have as a sheet here. It may not be one: look for it in the list.
+  nameOf(uri) {
+    return uri.scheme === 'file' ? path.relative(this.folder, uri.fsPath).split(path.sep).join('/') : null;
+  }
+
+  exists(name) {
+    return fs.existsSync(path.join(this.folder, name));
+  }
+
+  // Write a new file and never replace one: "wx" fails if anything, even a broken link, has the name.
+  // Throws CLASH then, and NO_FOLDER if the folder isn't there or has become a link to somewhere else.
+  create(dir, name, text) {
+    if (dir ? !this.isInside(dir) : !this.exists('')) throw coded(NO_FOLDER);
+    try {
+      fs.writeFileSync(path.join(this.folder, dir, name), text, { flag: 'wx' });
+    } catch (e) {
+      throw e.code === 'EEXIST' ? coded(CLASH) : e;
+    }
+  }
 }
 
 class RemoteStore {
@@ -66,7 +95,7 @@ class RemoteStore {
       const names = type => entries.filter(e => e[1] === type).map(e => e[0]).sort();
       const inner = await Promise.all(names(Directory).filter(name => depth < MAX_DEPTH && !isSkipped(name)).map(async name => {
         const dir = `${prefix}${name}/`;
-        const own = await vscode.workspace.fs.readDirectory(this._at(dir)).then(e => e, () => []);
+        const own = await vscode.workspace.fs.readDirectory(this.at(dir)).then(e => e, () => []);
         return walk(dir, own, depth + 1);
       }));
       return names(File).filter(isSheet).map(name => prefix + name).concat(...inner);
@@ -85,7 +114,7 @@ class RemoteStore {
     const names = file.split('/');
     if (names.some(name => name === '' || name === '.' || name === '..')) return false;
     try {
-      const stats = await Promise.all(names.map((_, i) => vscode.workspace.fs.stat(this._at(names.slice(0, i + 1).join('/')))));
+      const stats = await Promise.all(names.map((_, i) => vscode.workspace.fs.stat(this.at(names.slice(0, i + 1).join('/')))));
       return stats.every(({ type }) => !(type & vscode.FileType.SymbolicLink));
     } catch {
       return false;
@@ -93,7 +122,7 @@ class RemoteStore {
   }
 
   async read(file, known) {
-    const target = this._at(file);
+    const target = this.at(file);
     try {
       const { mtime, size } = await vscode.workspace.fs.stat(target);
       const stamp = `${mtime}:${size}`;
@@ -109,8 +138,31 @@ class RemoteStore {
     return canMatter(path.posix.relative(this.uri.path, uri.path).split('/'));
   }
 
-  _at(name) {
+  at(name) {
     return vscode.Uri.joinPath(this.uri, name);
+  }
+
+  nameOf(uri) {
+    const { scheme, authority } = this.uri;
+    return uri.scheme === scheme && uri.authority === authority ? path.posix.relative(this.uri.path, uri.path) : null;
+  }
+
+  async exists(name) {
+    try {
+      await vscode.workspace.fs.stat(this.at(name));
+      return true;
+    } catch (e) {
+      if (e && e.code === 'FileNotFound') return false;
+      throw e;
+    }
+  }
+
+  // VS Code's writeFile replaces files and makes missing folders, and has no option not to, so look first.
+  async create(dir, name, text) {
+    if (!(dir ? await this.isInside(dir) : await this.exists(''))) throw coded(NO_FOLDER);
+    const file = dir ? `${dir}/${name}` : name;
+    if (await this.exists(file)) throw coded(CLASH);
+    await vscode.workspace.fs.writeFile(this.at(file), new Uint8Array(Buffer.from(text)));
   }
 }
 
@@ -134,4 +186,4 @@ function findStore(setting, workspaceFolders) {
   return new LocalStore(folder);
 }
 
-module.exports = { LocalStore, RemoteStore, findStore, when, whenAll };
+module.exports = { CLASH, LocalStore, NO_FOLDER, RemoteStore, findStore, when, whenAll };

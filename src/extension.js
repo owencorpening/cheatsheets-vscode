@@ -1,10 +1,11 @@
+const os = require('os');
 const vscode = require('vscode');
 const { marked } = require('../media/marked.cjs');
 const { SEPARATOR, INLINE_TAGS, findAll, htmlToText, searchSheets } = require('./search');
 const { sheetFor } = require('./follow');
 const { groupSheets, isSheet } = require('./files');
-const { findStore, when, whenAll } = require('./store');
-const { displayName, shortName } = require('./names');
+const { CLASH, LocalStore, NO_FOLDER, findStore, when, whenAll } = require('./store');
+const { displayName, newSheetName, shortName } = require('./names');
 
 let panel = null;
 
@@ -32,6 +33,12 @@ function activate(context) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand('cheatsheets.togglePin', () => provider.togglePin())
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('cheatsheets.edit', () => provider.editSheet()),
+    vscode.commands.registerCommand('cheatsheets.new', () => provider.newSheet()),
+    vscode.commands.registerCommand('cheatsheets.chooseFolder', () => provider.chooseFolder())
   );
 
   context.subscriptions.push(
@@ -155,10 +162,132 @@ class CheatsheetViewProvider {
       if (msg.command === 'copyCode') this._copyCode(String(msg.text));
       if (msg.command === 'insertCode') this._insertCode(String(msg.text));
       if (msg.command === 'sendCode') this._sendCode(String(msg.text));
-      if (msg.command === 'openSettings') {
-        vscode.commands.executeCommand('workbench.action.openSettings', 'cheatsheets.folder');
+      if (msg.command === 'newSheet') this.newSheet();
+      if (msg.command === 'chooseFolder') this.chooseFolder();
+    });
+  }
+
+  // Open the current sheet in an editor. Saving it there changes the file, and the watcher does the rest.
+  async editSheet() {
+    const store = this._getStore();
+    if (!store) return this._offerFolder('No cheatsheets folder is set.');
+    const file = this._active;
+    if (!file) {
+      await vscode.commands.executeCommand('cheatsheets.panel.focus');
+      return vscode.window.showInformationMessage('Open a cheatsheet in the panel first, then edit it.');
+    }
+    if (!await this._canOpen(file)) {
+      this.refresh();
+      return vscode.window.showErrorMessage(`${file} is no longer in your cheatsheets folder.`);
+    }
+    return this._openEditor(store, file);
+  }
+
+  async _openEditor(store, file, options = {}) {
+    try {
+      await vscode.window.showTextDocument(store.at(file), { preview: false, ...options });
+    } catch (e) {
+      vscode.window.showErrorMessage(`Could not open ${file}: ${e.message}`);
+    }
+  }
+
+  // Ask for a name, make a Markdown sheet next to the open one, and show it in the panel and in an editor.
+  async newSheet() {
+    let store = this._getStore();
+    if (!store) {
+      if (!await this._offerFolder('Choose a folder for your cheatsheets first.')) return;
+      store = this._getStore();
+      if (!store) return;
+    }
+    const open = (await this._getFiles(store)).includes(this._active) ? this._active : '';
+    const dir = open.slice(0, Math.max(open.lastIndexOf('/'), 0));
+    const place = store instanceof LocalStore ? store.at(dir).fsPath : store.at(dir).path;
+    const pathOf = name => (dir ? `${dir}/${name}.md` : `${name}.md`);
+    const clash = name => `There is already a sheet called ${pathOf(name)}.`;
+    const typed = await vscode.window.showInputBox({
+      title: 'New Cheatsheet',
+      prompt: `A Markdown sheet in ${place}`,
+      placeHolder: 'Name, for example docker',
+      validateInput: async value => {
+        const { name, problem } = newSheetName(value);
+        // Nothing typed yet isn't a mistake to point out.
+        if (problem) return value.trim() ? problem : undefined;
+        try {
+          return await store.exists(pathOf(name)) ? clash(name) : undefined;
+        } catch {
+          // It can't be looked up now, for example with the connection down. Making the sheet will say why.
+          return undefined;
+        }
       }
     });
+    if (typed === undefined) return;
+    const { name, problem } = newSheetName(typed);
+    if (problem) return vscode.window.showErrorMessage(problem);
+    try {
+      await store.create(dir, `${name}.md`, `# ${name}\n\n`);
+    } catch (e) {
+      if (e.code === CLASH) return vscode.window.showErrorMessage(clash(name));
+      if (e.code === NO_FOLDER) return this._offerFolder(`This folder can't be found: ${place}`);
+      return vscode.window.showErrorMessage(`Could not make ${pathOf(name)}: ${e.message}`);
+    }
+    // The folder setting may have changed while the name was typed.
+    if (store === this._getStore()) await this._select(store, pathOf(name));
+    // Ready to type, below the heading.
+    return this._openEditor(store, pathOf(name), { selection: new vscode.Range(2, 0, 2, 0) });
+  }
+
+  // Show the panel with a sheet that was just made: in the list, not in search results, and in open groups.
+  async _select(store, file) {
+    this._turns.load++;
+    this._active = file;
+    if (this._pinned) this._setPinned(file);
+    this._query = '';
+    file.split('/').slice(0, -1).forEach((_, i, names) => {
+      const dir = names.slice(0, i + 1).join('/');
+      if (this._collapsed.has(dir)) this._setCollapsed(dir, false);
+    });
+    await this._getFiles(store, true);
+    if (this._view) await this._render();
+    // The cursor is for the editor that opens next.
+    await vscode.commands.executeCommand('cheatsheets.panel.focus', { preserveFocus: true });
+  }
+
+  // Say what's missing, with a button to choose the folder. True once one is chosen.
+  async _offerFolder(text) {
+    const choose = 'Choose Folder';
+    return await vscode.window.showWarningMessage(text, choose) === choose && this.chooseFolder();
+  }
+
+  // Pick the cheatsheets folder and save it as the setting. True once it's saved.
+  async chooseFolder() {
+    const config = vscode.workspace.getConfiguration('cheatsheets');
+    const store = this._getStore();
+    const start = config.get('folder', '').trim() && store instanceof LocalStore && store.exists('') ? store.uri : vscode.Uri.file(os.homedir());
+    // Starting at a file: address makes this the picker for the user's own computer, also in a remote window.
+    const picked = await vscode.window.showOpenDialog({
+      title: vscode.env.remoteName ? 'Choose your cheatsheets folder, on your own computer' : 'Choose your cheatsheets folder',
+      openLabel: 'Use This Folder',
+      canSelectFiles: false,
+      canSelectFolders: true,
+      canSelectMany: false,
+      defaultUri: start
+    });
+    if (!picked || !picked[0]) return false;
+    if (picked[0].scheme !== 'file') {
+      vscode.window.showErrorMessage('That folder isn\'t on your own computer. To use it, type its full path in the "Cheatsheets: Folder" setting.');
+      return false;
+    }
+    // A workspace's own setting wins over the user's, so change the one in use.
+    const { workspaceValue } = config.inspect('folder') || {};
+    const target = workspaceValue === undefined ? vscode.ConfigurationTarget.Global : vscode.ConfigurationTarget.Workspace;
+    try {
+      await config.update('folder', picked[0].fsPath, target);
+    } catch (e) {
+      vscode.window.showErrorMessage(`Could not save the folder: ${e.message}`);
+      return false;
+    }
+    await vscode.commands.executeCommand('cheatsheets.panel.focus');
+    return true;
   }
 
   // Open the sheet picked in the list.
@@ -198,7 +327,9 @@ class CheatsheetViewProvider {
       if (turn !== this._turns.follow || loads !== this._turns.load || this._pinned) return;
       const { document } = editor;
       const map = vscode.workspace.getConfiguration('cheatsheets').get('sheetMap', {});
-      const file = sheetFor(files, document.languageId, map,
+      // A sheet open for editing matches itself, not the sheet about Markdown or HTML.
+      const own = document.uri && store.nameOf(document.uri);
+      const file = files.includes(own) ? own : sheetFor(files, document.languageId, map,
         pattern => vscode.languages.match({ pattern }, document) > 0);
       if (!file || file === this._active) return;
       this._active = file;
@@ -401,9 +532,9 @@ class CheatsheetViewProvider {
 
     const where = !store || !store.alsoLocal ? '' : '<br>This path isn\'t on your computer, so it was looked for on the remote machine.';
     const noFolderMsg = !store
-      ? `<div class="empty"><p>No cheatsheets folder set.</p><button onclick="openSettings()">Set cheatsheets folder</button></div>`
+      ? `<div class="empty"><p>No cheatsheets folder set.</p><button onclick="ask('chooseFolder')">Choose folder</button></div>`
       : files.length === 0
-      ? `<div class="empty"><p>No .md or .html files found in:<br><code>${escapeHtml(store.label)}</code>${where}</p><button onclick="openSettings()">Change folder</button></div>`
+      ? `<div class="empty"><p>No .md or .html files found in:<br><code>${escapeHtml(store.label)}</code>${where}</p><button onclick="ask('newSheet')">New sheet</button> <button onclick="ask('chooseFolder')">Choose folder</button></div>`
       : '';
 
     // srcdoc is decoded once before it is parsed, so & is escaped too (first):
@@ -963,6 +1094,8 @@ class CheatsheetViewProvider {
     noticeTimer = setTimeout(() => { byId('notice').textContent = ''; }, 2000);
   }
 
+  // A new sheet may be far down the list.
+  document.querySelectorAll('.file-item.active').forEach(x => x.scrollIntoView({ block: 'nearest' }));
   enableCheckboxes(active);
   if (!activeIsHtml) addCodeButtons();
 
@@ -998,8 +1131,9 @@ class CheatsheetViewProvider {
 
   vscode.postMessage({ command: 'ready' });
 
-  function openSettings() {
-    vscode.postMessage({ command: 'openSettings' });
+  // The buttons shown when there are no sheets.
+  function ask(command) {
+    vscode.postMessage({ command });
   }
 </script>
 </body>
