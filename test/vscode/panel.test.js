@@ -46,6 +46,13 @@ const onDisk = file => path.join(win.folder, file);
 
 // Clicks a sheet in the list and waits for its text. In an HTML sheet, that's the text of the sheet's own page.
 async function open(file, text) {
+  // A test that failed halfway may have left a search, which hides the list.
+  await win.inPanel('the list shows', () => {
+    if (!document.getElementById('files').hidden) return true;
+    document.getElementById('search').value = '';
+    document.getElementById('search').dispatchEvent(new Event('input'));
+    return false;
+  });
   await win.click(`#files [data-file="${file}"]`);
   await shows(file, text);
 }
