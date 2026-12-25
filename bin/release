@@ -28,6 +28,7 @@ extension/package.json
 extension/readme.md
 extension/src/extension.js
 extension/src/files.js
+extension/src/find.js
 extension/src/follow.js
 extension/src/highlight.js
 extension/src/links.js

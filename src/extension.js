@@ -5,6 +5,7 @@ const { SEPARATOR, INLINE_TAGS, findAll, htmlToText, searchSheets } = require('.
 const { renderMarkdown, HIGHLIGHT_CSS } = require('./highlight');
 const { sheetFor } = require('./follow');
 const { groupSheets, isSheet } = require('./files');
+const { readPage, reveal } = require('./find');
 const { findTarget, imageType, isRelative, resolve } = require('./links');
 const { CLASH, LocalStore, NO_FOLDER, findStore, when, whenAll } = require('./store');
 const { displayName, newSheetName, shortName } = require('./names');
@@ -999,13 +1000,16 @@ ${HIGHLIGHT_CSS}
     if (search.value) runSearch();
   }
 
-  // ---- Find within the open Markdown sheet ----
+  // ---- Find within the open sheet ----
 
   const SEPARATOR = ${JSON.stringify(SEPARATOR)};
   const INLINE_TAGS = ${JSON.stringify(INLINE_TAGS)};
   ${findAll.toString()}
+  ${readPage.toString()}
+  ${reveal.toString()}
 
-  // One entry per match. A match that crosses tags, like bold text, has several marks.
+  // One entry per match. In a Markdown sheet, its marks: a match that crosses tags, like bold text, has several.
+  // In an HTML sheet, its range.
   let matches = [];
   let current = -1;
 
@@ -1015,6 +1019,7 @@ ${HIGHLIGHT_CSS}
       mark.replaceWith(...mark.childNodes);
       parent.normalize();
     });
+    clearPaint();
     matches = [];
     current = -1;
   }
@@ -1065,21 +1070,97 @@ ${HIGHLIGHT_CSS}
     }
   }
 
+  // An HTML sheet's matches are painted over its text, and none of its elements change. The colours are fixed,
+  // because the sheet brings its own and VS Code's may not show up on them.
+  const PAINT = '::highlight(cheatsheets-found) { background-color: #ffe066; color: #000; -webkit-text-fill-color: #000; text-shadow: none; }'
+    + ' ::highlight(cheatsheets-current) { background-color: #ff9632; color: #000; -webkit-text-fill-color: #000; text-shadow: none; text-decoration: underline; }';
+  let painted = null;
+  let moved = [];
+
+  function putBack() {
+    moved.forEach(({ box, left, top }) => box.scrollTo({ left, top, behavior: 'instant' }));
+    moved = [];
+  }
+
+  function clearPaint() {
+    putBack();
+    // A sheet that has been replaced took its paint with it.
+    if (painted && painted.page === sheetPage()) {
+      const { page, css } = painted;
+      ['cheatsheets-found', 'cheatsheets-current'].forEach(name => page.defaultView.CSS.highlights.delete(name));
+      page.adoptedStyleSheets = page.adoptedStyleSheets.filter(sheet => sheet !== css);
+    }
+    painted = null;
+  }
+
+  function paintMatches(query) {
+    clearMarks();
+    const page = sheetPage();
+    if (!page || !query.trim()) return;
+    const view = page.defaultView;
+    const { text, nodes } = readPage(page, SEPARATOR, INLINE_TAGS);
+    let n = 0;
+    const nodeAt = place => {
+      while (nodes[n].start + nodes[n].node.length <= place) n++;
+      return nodes[n];
+    };
+    matches = findAll(text, query).map(({ start, end }) => {
+      const first = nodeAt(start);
+      const last = nodeAt(end - 1);
+      return new view.StaticRange({
+        startContainer: first.node, startOffset: start - first.start, endContainer: last.node, endOffset: end - last.start
+      });
+    });
+    if (!matches.length) return;
+    const css = new view.CSSStyleSheet();
+    css.replaceSync(PAINT);
+    page.adoptedStyleSheets = [...page.adoptedStyleSheets, css];
+    const all = new view.Highlight();
+    matches.forEach(match => all.add(match));
+    view.CSS.highlights.set('cheatsheets-found', all);
+    painted = { page, css };
+  }
+
+  function showPainted() {
+    const { page } = painted;
+    const match = matches[current];
+    const now = new page.defaultView.Highlight(match);
+    now.priority = 1;
+    page.defaultView.CSS.highlights.set('cheatsheets-current', now);
+    const range = page.createRange();
+    range.setStart(match.startContainer, match.startOffset);
+    range.setEnd(match.endContainer, match.endOffset);
+    putBack();
+    moved = reveal(range);
+  }
+
+  // To the next or previous match. An HTML sheet's scripts may have changed it since, so it's read again.
+  function step(by) {
+    if (!activeIsHtml) return showMatch(current + by);
+    const here = matches[current];
+    const was = current;
+    paintMatches(byId('find-input').value);
+    const now = here ? matches.findIndex(m => m.startContainer === here.startContainer && m.startOffset === here.startOffset) : -1;
+    // If this match is gone, the one after it has its number now.
+    showMatch(now >= 0 ? now + by : by > 0 ? Math.max(was, 0) : was - 1);
+  }
+
   function showMatch(index) {
-    if (matches[current]) matches[current].forEach(mark => mark.classList.remove('current'));
+    if (!activeIsHtml && matches[current]) matches[current].forEach(mark => mark.classList.remove('current'));
     current = matches.length ? (index + matches.length) % matches.length : -1;
-    if (current >= 0) {
+    if (current >= 0 && activeIsHtml) {
+      showPainted();
+    } else if (current >= 0) {
       matches[current].forEach(mark => mark.classList.add('current'));
       matches[current][0].scrollIntoView({ block: 'center', inline: 'nearest' });
     }
     const typed = byId('find-input').value.trim();
-    byId('find-status').textContent = activeIsHtml ? 'Markdown sheets only'
-      : !typed ? '' : matches.length ? (current + 1) + ' of ' + matches.length : 'No matches';
+    byId('find-status').textContent = !typed ? '' : matches.length ? (current + 1) + ' of ' + matches.length : 'No matches';
   }
 
   function runFind() {
-    clearMarks();
-    if (!activeIsHtml) markMatches(byId('find-input').value);
+    if (activeIsHtml) paintMatches(byId('find-input').value);
+    else markMatches(byId('find-input').value);
     showMatch(0);
   }
 
@@ -1103,13 +1184,13 @@ ${HIGHLIGHT_CSS}
 
   byId('find-input').addEventListener('input', runFind);
   byId('find-input').addEventListener('keydown', e => {
-    if (e.key === 'Enter') showMatch(current + (e.shiftKey ? -1 : 1));
+    if (e.key === 'Enter') step(e.shiftKey ? -1 : 1);
   });
-  byId('find-prev').addEventListener('click', () => showMatch(current - 1));
-  byId('find-next').addEventListener('click', () => showMatch(current + 1));
+  byId('find-prev').addEventListener('click', () => step(-1));
+  byId('find-next').addEventListener('click', () => step(1));
   byId('find-close').addEventListener('click', closeFind);
 
-  document.addEventListener('keydown', e => {
+  function findKeys(e) {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
       focusFind();
     } else if (e.key === 'Escape' && !byId('find-bar').hidden && document.activeElement !== search) {
@@ -1122,7 +1203,8 @@ ${HIGHLIGHT_CSS}
     // Handled here, so VS Code doesn't act on the key as well.
     e.preventDefault();
     e.stopPropagation();
-  });
+  }
+  document.addEventListener('keydown', findKeys);
 
   // ---- Images and links in a sheet ----
 
@@ -1236,7 +1318,7 @@ ${HIGHLIGHT_CSS}
   }
   document.addEventListener('keydown', backKey);
 
-  // An HTML sheet's page, once it's there: its images, its links and the back key.
+  // An HTML sheet's page, once it's there: its images, its links, and the panel's keys unless it uses them itself.
   function setUpFrame(ready) {
     const box = frame();
     if (!box) return;
@@ -1245,9 +1327,14 @@ ${HIGHLIGHT_CSS}
       if (!page || box !== frame()) return;
       askForImages(takeImages(page));
       page.addEventListener('click', clickLink);
-      page.addEventListener('keydown', e => { if (!e.defaultPrevented) backKey(e); });
+      page.addEventListener('keydown', e => {
+        if (!e.defaultPrevented) backKey(e);
+        if (!e.defaultPrevented) findKeys(e);
+      });
       ['wheel', 'mousedown', 'keydown', 'touchstart'].forEach(type => page.addEventListener(type, stopPlacing, { capture: true, passive: true }));
       ready();
+      // The find bar can be opened before the sheet is there.
+      if (!byId('find-bar').hidden) runFind();
     }, { once: true });
   }
 
@@ -1338,7 +1425,15 @@ ${HIGHLIGHT_CSS}
       activeIsHtml = msg.isHtml;
       if (msg.isHtml) {
         el.innerHTML = '<iframe srcdoc="' + msg.html.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '" style="width:100%;height:100%;border:none;"></iframe>';
-        setUpFrame(() => setPlace(msg));
+        const wanted = findAfterLoad && findAfterLoad.file === msg.file ? findAfterLoad.query : null;
+        setUpFrame(() => {
+          setPlace(msg);
+          if (!wanted) return;
+          byId('find-input').value = wanted;
+          byId('find-bar').hidden = false;
+          // Again as images arrive and move the text, until the user scrolls.
+          place = () => { if (painted) showPainted(); };
+        });
       } else {
         // Filled in a template first, so relative images aren't asked for from the wrong place.
         const sheet = document.createElement('template');

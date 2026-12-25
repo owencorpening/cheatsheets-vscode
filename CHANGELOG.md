@@ -6,8 +6,9 @@
 - Links between sheets work: `[Git](git.md)` opens that sheet in the panel, `[Pods](k8s.md#pods)` goes to a heading, and `[Down](#last-part)` scrolls. A link to a sheet that isn't there says so.
 - **Back**, with a button, `Alt+Left` (Mac: `Ctrl+-`) or **Cheatsheets: Back to Previous Sheet**, returns to the previous sheet where you left it.
 - Fixed: clicking a link in an HTML sheet could replace the sheet with an error page. Its web links now open in your browser.
-- Search across all your cheatsheets: a box above the list looks in sheet names and text, and shows each matching sheet with a short piece of the text. A Markdown sheet opens at the match. `Esc` brings back the full list.
-- Find in the open Markdown sheet with `Ctrl+F` (Mac: `Cmd+F`) in the panel, with next and previous.
+- Search across all your cheatsheets: a box above the list looks in sheet names and text, and shows each matching sheet with a short piece of the text. A sheet opens at the match. `Esc` brings back the full list.
+- Find in the open sheet with `Ctrl+F` (Mac: `Cmd+F`) in the panel, with next and previous.
+- Find works in HTML sheets too, with a count, next and previous, and a search result opens at its match. Text the sheet hides isn't matched. The sheet's own elements aren't changed, so its look and scripts stay as they were.
 - Two new commands: **Cheatsheets: Search All Sheets** and **Cheatsheets: Find in Open Sheet**.
 - Code blocks in Markdown sheets have three buttons, on hover or keyboard focus: copy, insert at the cursor, and send to the terminal. Sending never presses Enter for you, and a block with several lines asks first.
 - Code blocks in Markdown sheets are coloured when they name a language, such as ` ```bash `. The colours suit light, dark and high contrast themes and change with yours. Copy, insert and send still give the exact text.
