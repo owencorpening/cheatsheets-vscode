@@ -2,6 +2,7 @@ const os = require('os');
 const vscode = require('vscode');
 const { marked } = require('../media/marked.cjs');
 const { SEPARATOR, INLINE_TAGS, findAll, htmlToText, searchSheets } = require('./search');
+const { renderMarkdown, HIGHLIGHT_CSS } = require('./highlight');
 const { sheetFor } = require('./follow');
 const { groupSheets, isSheet } = require('./files');
 const { CLASH, LocalStore, NO_FOLDER, findStore, when, whenAll } = require('./store');
@@ -482,7 +483,7 @@ class CheatsheetViewProvider {
       return when(store.read(file, known && known.stamp), found => {
         // An unreadable sheet can still be found by its name.
         let entry = { stamp: null, text: '' };
-        if (found) entry = found.raw === undefined ? known : { stamp: found.stamp, text: htmlToText(this._toHtml(file, found.raw)) };
+        if (found) entry = found.raw === undefined ? known : { stamp: found.stamp, text: htmlToText(this._toHtml(file, found.raw, true)) };
         return { file, entry };
       });
     }), read => {
@@ -503,8 +504,10 @@ class CheatsheetViewProvider {
       </li>`).join('');
   }
 
-  _toHtml(file, raw) {
+  // For search only the text counts, so colouring the code is skipped: it takes longer than the rest.
+  _toHtml(file, raw, forSearch = false) {
     if (file.endsWith('.html')) return raw;
+    if (!forSearch) return renderMarkdown(raw);
     // GFM: tables, task lists (- [ ] / - [x]), strikethrough, autolinks.
     return marked.parse(raw, { gfm: true });
   }
@@ -708,7 +711,10 @@ class CheatsheetViewProvider {
     overflow-x: auto;
     margin: 0.6em 0;
   }
-  #content pre code { background: none; padding: 0; }
+  #content pre code { background: none; padding: 0; color: var(--vscode-foreground); }
+  /* A high contrast theme's colour for inline code is only readable on its own background. */
+  body.vscode-high-contrast #content :not(pre) > code { background: var(--vscode-textPreformat-background, var(--vscode-textCodeBlock-background)); }
+${HIGHLIGHT_CSS}
   .code-block { position: relative; margin: 0.6em 0; }
   #content .code-block pre { margin: 0; }
   .code-actions {

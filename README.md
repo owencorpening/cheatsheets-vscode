@@ -15,6 +15,7 @@ Keep your own reference notes open while you code. Cheatsheets shows the Markdow
 
 - **Markdown and HTML.** Write quick sheets in Markdown (tables, code blocks, and task lists all render), or build fully styled reference pages in HTML.
 - **Search.** Look through every sheet at once, or find a word in the one you have open.
+- **Coloured code.** Code blocks in Markdown sheets are highlighted, in colours that suit your theme.
 - **Use a code block in one click.** Copy it, insert it into your file, or send it to the terminal.
 - **Follows your editor, if you like.** Switch to a Python file and your Python sheet opens.
 - **Your own folder.** Every `.md` and `.html` file in the folder appears in the list, sorted by name. Subfolders are groups you can close.
@@ -103,6 +104,15 @@ Point at a code block in a Markdown sheet, or reach it with `Tab`, and three but
 - **Send to terminal** types it into the active terminal, or a new one. You press `Enter` to run it.
 
 If a block has several lines, Cheatsheets asks before sending, because the terminal may run each line as it arrives. Blank lines around the text and control characters are left out when sending. HTML sheets don't get these buttons.
+
+**Colours.** Name the language after the opening ` ``` ` and the block is highlighted:
+
+- Shell (`bash`, `sh`, `zsh`), shell sessions (`console`), PowerShell
+- Python, JavaScript, TypeScript, Go, Rust, Java, C
+- HTML, XML, CSS, SQL, JSON, YAML, TOML, INI
+- Git sessions (`git`), `diff`, `gitignore`, `gitconfig`, Dockerfile, Makefile
+
+A block with no language, or one that isn't listed, stays plain: Cheatsheets doesn't guess. So does a block of more than 10,000 characters. There is one set of colours each for light, dark and the two high contrast kinds of theme, and an open sheet changes with your theme. They aren't your theme's own code colours, which VS Code doesn't share with panels.
 
 ## Follow the file you're editing
 
