@@ -37,7 +37,25 @@ const freePort = () => new Promise(done => {
   });
 });
 
+// Linux gives each user a number of file watchers. When few are left, VS Code can start without one, often without
+// an error, and then no change on disk reaches the panel. One VS Code takes about 15.
+function watchersLeft() {
+  if (process.platform !== 'linux') return '';
+  const limit = Number(fs.readFileSync('/proc/sys/fs/inotify/max_user_instances', 'utf8'));
+  let used = 0;
+  for (const pid of fs.readdirSync('/proc').filter(name => /^\d+$/.test(name))) {
+    try {
+      for (const fd of fs.readdirSync(`/proc/${pid}/fd`)) {
+        try { if (fs.readlinkSync(`/proc/${pid}/fd/${fd}`) === 'anon_inode:inotify') used++; } catch { /* closed */ }
+      }
+    } catch { /* ended, or another user's */ }
+  }
+  if (limit - used > 30) return '';
+  return `\nThis computer had ${used} of ${limit} file watchers in use, so changes on disk may be missed. For more: sudo sysctl fs.inotify.max_user_instances=512`;
+}
+
 async function openWindow(sheets) {
+  const watchers = watchersLeft();
   const code = await downloadAndUnzipVSCode({ version: VERSION, cachePath: path.join(__dirname, '.vscode-test') });
 
   // A short path: VS Code makes a socket in its profile, and a socket's path can't be long.
@@ -80,7 +98,7 @@ async function openWindow(sheets) {
     const logs = fs.existsSync(at('user/logs')) ? fs.readdirSync(at('user/logs'), { recursive: true }).filter(file => file.endsWith('.log')) : [];
     const lines = [log, ...logs.map(file => fs.readFileSync(at(path.join('user/logs', file)), 'utf8'))].join('\n').split('\n');
     const errors = [...new Set(lines)].filter(line => /\[error\]|fatal|inotify|EMFILE|ENOSPC|too many|watcher/i.test(line));
-    return `VS Code ${ended ? `ended by itself: ${ended}` : 'is still running'}. ${errors.length ? `It printed:\n${errors.slice(-15).join('\n')}` : 'It printed no errors.'}`;
+    return `VS Code ${ended ? `ended by itself: ${ended}` : 'is still running'}. ${errors.length ? `It printed:\n${errors.slice(-15).join('\n')}` : 'It printed no errors.'}${watchers}`;
   };
 
   let browser;
