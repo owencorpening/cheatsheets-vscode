@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 (2026-12-25)
+
 - Images beside a sheet are shown, such as `![Keys](img/keys.png)`, also in subfolders and in HTML sheets. Only images inside your cheatsheets folder can be loaded.
 - Links between sheets work: `[Git](git.md)` opens that sheet in the panel, `[Pods](k8s.md#pods)` goes to a heading, and `[Down](#last-part)` scrolls. A link to a sheet that isn't there says so.
 - **Back**, with a button, `Alt+Left` (Mac: `Ctrl+-`) or **Cheatsheets: Back to Previous Sheet**, returns to the previous sheet where you left it.
