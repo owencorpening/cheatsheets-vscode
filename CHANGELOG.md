@@ -7,6 +7,8 @@
 - Two new commands: **Cheatsheets: Search All Sheets** and **Cheatsheets: Find in Open Sheet**.
 - Code blocks in Markdown sheets have three buttons, on hover or keyboard focus: copy, insert at the cursor, and send to the terminal. Sending never presses Enter for you, and a block with several lines asks first.
 - The panel can follow the file you're editing: turn on **Cheatsheets: Follow Editor** and switching to a Python file opens `python.md` or `02-python.md`. **Cheatsheets: Sheet Map** links languages or file patterns to sheets of your choice, and a pin button holds the current sheet. Off by default.
+- Edit and add sheets without leaving VS Code, with three buttons at the top of the panel and three commands. **Cheatsheets: Edit Open Sheet** opens the sheet in an editor. **Cheatsheets: New Sheet** makes a Markdown sheet next to the open one, and never replaces a file. **Cheatsheets: Choose Folder** picks your cheatsheets folder, so you don't have to type its path in Settings. They work in remote windows too.
+- While the panel follows the editor, a cheatsheet you open for editing shows itself, not the sheet about Markdown or HTML.
 - Sheets in subfolders are listed too, each subfolder under a heading you can close, after the top-level sheets ([#28](https://github.com/owencorpening/cheatsheets-vscode/issues/28)). Up to 5 levels deep; hidden folders and `node_modules` are left out. Adding, renaming or deleting a subfolder updates the list by itself.
 - A linked (symlinked) file that leads outside the cheatsheets folder is no longer listed or opened.
 - Opening a sheet now always starts at the top, instead of keeping the last sheet's scroll position.

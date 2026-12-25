@@ -18,6 +18,16 @@ const state = {
   warnings: [],
   answer: undefined,
   editorListeners: [],
+  // What the user types, picks and is told, and the files opened in an editor.
+  typed: undefined,
+  inputs: [],
+  picked: undefined,
+  pickers: [],
+  errors: [],
+  infos: [],
+  opened: [],
+  saved: [],
+  workspaceValue: undefined,
   // The remote machine of a remote window: this folder on disk stands for its "/". Reads are counted.
   remoteRoot: null,
   remoteDown: false,
@@ -61,6 +71,8 @@ function typeOf(target) {
 const remoteFs = {
   readDirectory: uri => onRemote(uri, p => fs.readdirSync(p).map(name => [name, typeOf(path.join(p, name))])),
   stat: uri => onRemote(uri, p => { const s = fs.statSync(p); return { type: typeOf(p), mtime: s.mtimeMs, size: s.size }; }),
+  // As VS Code does it: missing folders are made, and an existing file is replaced.
+  writeFile: (uri, bytes) => onRemote(uri, p => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, bytes); }),
   readFile: uri => onRemote(uri, p => new Uint8Array(fs.readFileSync(p)))
 };
 
@@ -99,8 +111,10 @@ function fakeTerminal() {
 }
 
 const vscode = {
+  Range: class { constructor(...at) { this.at = at; } },
   Selection: class { constructor(start, end) { this.start = start; this.end = end; } },
-  env: { clipboard: { writeText(text) { state.clipboard = text; return Promise.resolve(); } } },
+  ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
+  env: { get remoteName() { return state.remoteRoot ? 'ssh-remote' : undefined; }, clipboard: { writeText(text) { state.clipboard = text; return Promise.resolve(); } } },
   Uri,
   FileType,
   RelativePattern: class { constructor(base, pattern) { this.base = base; this.pattern = pattern; } },
@@ -118,6 +132,18 @@ const vscode = {
     get activeTerminal() { return state.terminal || undefined; },
     createTerminal() { const t = fakeTerminal(); state.newTerminals.push(t); return t; },
     showWarningMessage(...args) { state.warnings.push(args); return Promise.resolve(state.answer); },
+    showErrorMessage(text) { state.errors.push(text); return Promise.resolve(); },
+    showInformationMessage(text) { state.infos.push(text); return Promise.resolve(); },
+    // state.typed is the name, or a function that is given the box's options.
+    async showInputBox(options) { state.inputs.push(options); return typeof state.typed === 'function' ? state.typed(options) : state.typed; },
+    showOpenDialog(options) { state.pickers.push(options); return Promise.resolve(state.picked && [state.picked]); },
+    // Opening a file makes its editor the active one, which the extension hears about.
+    async showTextDocument(uri, options) {
+      state.opened.push([uri.toString(), options]);
+      state.editor = { document: { uri, languageId: uri.path.endsWith('.md') ? 'markdown' : 'html' } };
+      state.editorListeners.forEach(fn => fn(state.editor));
+      return state.editor;
+    },
     registerWebviewViewProvider(id, provider) { state.provider = provider; return { dispose() {} }; }
   },
   commands: {
@@ -127,7 +153,17 @@ const vscode = {
   workspace: {
     fs: remoteFs,
     get workspaceFolders() { return state.workspaceFolders; },
-    getConfiguration() { return { get: (k, d) => (k in state.config ? state.config[k] : d) }; },
+    getConfiguration() {
+      return {
+        get: (k, d) => (k in state.config ? state.config[k] : d),
+        inspect: () => ({ workspaceValue: state.workspaceValue }),
+        async update(k, value, target) {
+          state.config[k] = value;
+          state.saved.push([k, value, target]);
+          state.configListeners.forEach(fn => fn({ affectsConfiguration: name => name === `cheatsheets.${k}` }));
+        }
+      };
+    },
     onDidChangeConfiguration(fn) { state.configListeners.push(fn); return { dispose() {} }; },
     createFileSystemWatcher(pattern) {
       const w = {

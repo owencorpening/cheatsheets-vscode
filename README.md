@@ -18,6 +18,7 @@ Keep your own reference notes open while you code. Cheatsheets shows the Markdow
 - **Use a code block in one click.** Copy it, insert it into your file, or send it to the terminal.
 - **Follows your editor, if you like.** Switch to a Python file and your Python sheet opens.
 - **Your own folder.** Every `.md` and `.html` file in the folder appears in the list, sorted by name. Subfolders are groups you can close.
+- **Edit and add sheets.** Open the current sheet in an editor, or start a new one, from the panel or the Command Palette.
 - **Stays current.** Add, rename, or edit a file and the panel updates on its own.
 - **Checklists that remember.** Tick a `- [ ]` box and it stays ticked the next time you open the sheet.
 - **Fully local.** Nothing is sent anywhere, and no internet connection is needed.
@@ -27,10 +28,11 @@ Keep your own reference notes open while you code. Cheatsheets shows the Markdow
 Cheatsheets needs VS Code 1.106 or newer: the first version that lets every extension add a panel to the secondary sidebar.
 
 1. Install **OAT Cheatsheets** from the Extensions view (search "OAT Cheatsheets", by owencorpening).
-2. Open Settings (`Ctrl+,`, Mac `Cmd+,`), search for **cheatsheets**, and set **Cheatsheets: Folder** to your cheatsheets folder, for example `C:\Users\you\cheatsheets` or `/home/you/cheatsheets`.
-3. Press **Ctrl+Alt+C** (Mac: **Ctrl+Cmd+C**) to open the panel.
+2. Press **Ctrl+Alt+C** (Mac: **Ctrl+Cmd+C**) to open the panel.
+3. Click the folder button at the top of the panel, or run **Cheatsheets: Choose Folder**, and pick the folder for your cheatsheets.
+4. No sheets yet? Click **New sheet**.
 
-If you leave the folder setting empty, Cheatsheets uses the folder you have open in VS Code.
+The folder is saved in the **Cheatsheets: Folder** setting, where you can also type it. If you leave it empty, Cheatsheets uses the folder you have open in VS Code.
 
 ## Usage
 
@@ -38,13 +40,24 @@ If you leave the folder setting empty, Cheatsheets uses the folder you have open
 |------|-----|
 | Show the panel, or hide the sidebar | `Ctrl+Alt+C` (Mac: `Ctrl+Cmd+C`), or **Cheatsheets: Toggle Panel** |
 | Open a cheatsheet | Click it in the list |
+| Edit the open sheet | The pencil button at the top of the panel, or **Cheatsheets: Edit Open Sheet** |
+| Make a new sheet | The new file button, or **Cheatsheets: New Sheet** |
+| Choose the cheatsheets folder | The folder button, or **Cheatsheets: Choose Folder** |
 | Close or open a group | Click its heading, or `Tab` to it and press `Enter` or `Space` |
 | Search all sheets | Type in the box above the list, or run **Cheatsheets: Search All Sheets** |
 | Find in the open sheet | `Ctrl+F` (Mac: `Cmd+F`) in the panel, or **Cheatsheets: Find in Open Sheet** |
 | Copy, insert or send a code block | Point at the block in a Markdown sheet, or `Tab` to it, and pick a button |
 | Hold the open sheet while following the editor | The pin button above the list, or **Cheatsheets: Pin or Release Sheet** |
 | Reload the list by hand | **Cheatsheets: Refresh** from the Command Palette |
-| Change the shortcut | Keyboard Shortcuts (`Ctrl+K Ctrl+S`), search "Cheatsheets" |
+| Change a shortcut, or give a command one | Keyboard Shortcuts (`Ctrl+K Ctrl+S`), search "Cheatsheets" |
+
+In a narrow panel, the buttons at the top are in its **…** menu.
+
+## Edit and add sheets
+
+**Edit** opens the current sheet, Markdown or HTML, in a normal editor. Save it and the panel updates.
+
+**New sheet** asks for a name and makes a Markdown file with that name as its heading, ready to type in. It goes in the same subfolder as the open sheet, or at the top level if that's where the open sheet is. A name that is already taken is refused, and so is one with a `/` or another character that Windows doesn't allow in file names.
 
 ## Subfolders
 
@@ -60,6 +73,7 @@ If you haven't set a folder, this covers the subfolders of the project you have 
 
 Your sheets come with you. Cheatsheets runs on your own computer, so the folder you set is the same one in every window, local or remote. Install it on your own computer; it doesn't need to be on the remote machine.
 
+- **Edit and New sheet** work on your sheets wherever they are. **Choose folder** picks a folder on your own computer.
 - **Folder not set:** the project you have open is used, also when it's on the remote machine.
 - **Sheets kept on the remote machine:** set **Cheatsheets: Folder** to their full path there, for example `/home/you/cheatsheets`. A path that isn't on your computer is looked for on the remote machine, once a folder there is open. To use it for that machine only, set it in the **Remote** tab of Settings.
 - **The same path in both places:** the one on your computer is used.
@@ -107,6 +121,7 @@ Turn on **Cheatsheets: Follow Editor** in Settings, and switching files opens th
   }
   ```
 
+- **Editing a sheet?** The panel shows that sheet.
 - **No match?** The current sheet stays open.
 - **Pin.** The pin button above the list holds the current sheet until you click it again, even after a restart.
 
@@ -132,7 +147,7 @@ See [docs/competitors.md](https://github.com/owencorpening/cheatsheets-vscode/bl
 
 ## Privacy
 
-Cheatsheets reads files only from the folder you choose. It collects nothing, sends nothing, and has no analytics. Checkbox state is kept by VS Code on your own machine.
+Cheatsheets reads files only from the folder you choose, and the only files it writes are the new sheets you ask for. It collects nothing, sends nothing, and has no analytics. Checkbox state is kept by VS Code on your own machine.
 
 ## Support
 
