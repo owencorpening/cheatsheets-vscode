@@ -159,12 +159,15 @@ function actions(page) {
 
   // Runs a command from the Command Palette by its full title.
   async function command(title) {
+    const input = page.locator(`${picker} input`).first();
+    const first = page.locator(`${picker} .monaco-list-row`).first();
     await until(`the Command Palette offers "${title}"`, async () => {
-      if (!await page.locator(`${picker} input`).first().isVisible()) await page.keyboard.press('F1');
-      await page.locator(`${picker} input`).first().fill(`>${title}`, { timeout: 2000 });
-      const first = page.locator(`${picker} .monaco-list-row`).first();
-      return until(title, async () => (await first.innerText({ timeout: 500 })).includes(title), 2000);
-    });
+      // Opened again each time: just after the start it may not know the command yet, and it doesn't look twice.
+      if (await input.isVisible()) await page.keyboard.press('Escape');
+      await page.keyboard.press('F1');
+      await input.fill(`>${title}`, { timeout: 2000 });
+      return until(title, async () => (await first.innerText({ timeout: 500 })).includes(title), 3000);
+    }, 60000);
     await page.keyboard.press('Enter');
   }
 
