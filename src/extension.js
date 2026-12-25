@@ -1402,11 +1402,27 @@ ${HIGHLIGHT_CSS}
   enableCheckboxes(active);
   if (!activeIsHtml) addCodeButtons();
 
+  // A command asked for the cursor in this box. VS Code can give the panel the focus a second time just after that,
+  // which takes the cursor out of the box again, so for a moment it's put back.
+  let boxAsked = null;
+  let boxTimer = null;
+
+  function keepFocus(box) {
+    clearTimeout(boxTimer);
+    boxAsked = box;
+    boxTimer = setTimeout(() => { boxAsked = null; }, 1000);
+  }
+
+  window.addEventListener('focus', () => {
+    if (boxAsked && document.activeElement === document.body) boxAsked.focus();
+  });
+  window.addEventListener('mousedown', () => { boxAsked = null; }, true);
+
   window.addEventListener('message', e => {
     const msg = e.data;
     if (msg.command === 'results') showResults(msg);
-    if (msg.command === 'focusSearch' && search) { search.focus(); search.select(); }
-    if (msg.command === 'openFind') focusFind();
+    if (msg.command === 'focusSearch' && search) { search.focus(); search.select(); keepFocus(search); }
+    if (msg.command === 'openFind') { focusFind(); keepFocus(byId('find-input')); }
     if (msg.command === 'notice') showNotice(msg.text);
     if (msg.command === 'pinned') showPin(msg.pinned);
     if (msg.command === 'goTo') goTo(msg.fragment);

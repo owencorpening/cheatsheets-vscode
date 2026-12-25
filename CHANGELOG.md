@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: after **Cheatsheets: Find in Open Sheet** or **Cheatsheets: Search All Sheets**, the cursor was sometimes not in the box, so typing did nothing.
+
 ## 0.3.0 (2026-12-25)
 
 - Images beside a sheet are shown, such as `![Keys](img/keys.png)`, also in subfolders and in HTML sheets. Only images inside your cheatsheets folder can be loaded.

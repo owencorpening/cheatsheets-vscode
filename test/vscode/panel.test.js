@@ -194,6 +194,18 @@ check('find in an HTML sheet scrolls each match into view, and puts a cut-off li
   });
 });
 
+check('the cursor stays in the box a command asked for, when VS Code gives the panel the focus twice', async () => {
+  await open('commands.md', 'Commands');
+  // VS Code does this by itself about once in twenty times. Here it's done on purpose, in one go.
+  const after = await win.inPanel('both boxes', () => [['openFind', 'find-input'], ['focusSearch', 'search']].map(([command, id]) => {
+    window.dispatchEvent(new MessageEvent('message', { data: { command } }));
+    document.activeElement.blur();
+    window.dispatchEvent(new Event('focus'));
+    return document.activeElement.id === id;
+  }));
+  assert.deepEqual(after, [true, true]);
+});
+
 const tab = name => win.page.locator(`.tabs-container .tab.active[data-resource-name="${name}"]`);
 
 check('Edit opens the sheet in an editor, and saving it updates the panel', async () => {
