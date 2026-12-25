@@ -17,6 +17,7 @@ VS Code extension that renders local markdown and HTML cheatsheets in the second
 
 ```bash
 npm test                  # node --test with a small vscode mock (test/vscode-mock.js)
+npm run test:vscode       # the panel in a real VS Code, driven over its debugging port (test/vscode/)
 npx @vscode/vsce package  # builds cheatsheets-<version>.vsix
 code --install-extension cheatsheets-0.2.0.vsix
 ```

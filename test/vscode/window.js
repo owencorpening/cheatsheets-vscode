@@ -1,0 +1,193 @@
+// A real VS Code window with this extension, for panel.test.js. It gets its own profile, extensions folder, home
+// folder and sheets, all in one temporary folder, so it never touches yours. On Linux it needs no screen.
+const { spawn, execFileSync } = require('child_process');
+const fs = require('fs');
+const net = require('net');
+const os = require('os');
+const path = require('path');
+const { downloadAndUnzipVSCode } = require('@vscode/test-electron');
+const { chromium } = require('playwright-core');
+
+const EXTENSION = path.resolve(__dirname, '../..');
+// The oldest VS Code the extension supports. VSCODE_VERSION=stable runs the newest.
+const VERSION = process.env.VSCODE_VERSION || require('../../package.json').engines.vscode.replace('^', '');
+
+const pause = ms => new Promise(done => setTimeout(done, ms));
+
+// Asks again until the answer is truthy. While the panel redraws, asking can fail, so that counts as "not yet".
+async function until(what, ask, ms = 20000) {
+  const end = Date.now() + ms;
+  let last;
+  for (;;) {
+    try {
+      last = await ask();
+      if (last) return last;
+    } catch (e) {
+      last = e.message.split('\n')[0];
+    }
+    if (Date.now() > end) throw new Error(`Waited ${ms / 1000} seconds for this: ${what}. The last answer: ${last}`);
+    await pause(100);
+  }
+}
+
+const freePort = () => new Promise(done => {
+  const server = net.createServer().listen(0, '127.0.0.1', () => {
+    const { port } = server.address();
+    server.close(() => done(port));
+  });
+});
+
+async function openWindow(sheets) {
+  const code = await downloadAndUnzipVSCode({ version: VERSION, cachePath: path.join(__dirname, '.vscode-test') });
+
+  // A short path: VS Code makes a socket in its profile, and a socket's path can't be long.
+  const root = fs.mkdtempSync(path.join(fs.existsSync('/tmp') ? '/tmp' : os.tmpdir(), 'cheats-'));
+  const at = name => path.join(root, name);
+  const folder = at('sheets');
+  for (const [file, text] of Object.entries(sheets)) {
+    fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+    fs.writeFileSync(path.join(folder, file), text);
+  }
+  for (const dir of ['user/User', 'extensions', 'home', 'project']) fs.mkdirSync(at(dir), { recursive: true });
+  fs.writeFileSync(at('user/User/settings.json'), JSON.stringify({
+    'cheatsheets.folder': folder,
+    'chat.disableAIFeatures': true,
+    'editor.quickSuggestions': { other: 'off', comments: 'off', strings: 'off' },
+    'extensions.autoUpdate': false,
+    'security.workspace.trust.enabled': false,
+    'telemetry.telemetryLevel': 'off',
+    'update.mode': 'none',
+    'workbench.enableExperiments': false,
+    'workbench.startupEditor': 'none'
+  }));
+
+  // Without what a VS Code terminal sets, which would make this one start as plain Node or join that window.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(VSCODE_|ELECTRON_|XDG_)/.test(name)));
+  env.HOME = at('home');
+  const port = await freePort();
+  const child = spawn(code, [
+    '--user-data-dir', at('user'), '--extensions-dir', at('extensions'), `--extensionDevelopmentPath=${EXTENSION}`,
+    `--remote-debugging-port=${port}`, '--disable-gpu', '--no-sandbox', '--skip-welcome', '--skip-release-notes', '--new-window',
+    ...(process.platform === 'linux' ? ['--ozone-platform=headless'] : []), at('project')
+  ], { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  let log = '';
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { log += data; });
+
+  // For a failure: whether VS Code itself is still there, and what it printed about errors.
+  const report = () => {
+    const ended = child.signalCode || (child.exitCode !== null && `exit code ${child.exitCode}`);
+    // Its log files too: when the computer has no file watchers left, VS Code only says so there.
+    const logs = fs.existsSync(at('user/logs')) ? fs.readdirSync(at('user/logs'), { recursive: true }).filter(file => file.endsWith('.log')) : [];
+    const lines = [log, ...logs.map(file => fs.readFileSync(at(path.join('user/logs', file)), 'utf8'))].join('\n').split('\n');
+    const errors = [...new Set(lines)].filter(line => /\[error\]|fatal|inotify|EMFILE|ENOSPC|too many|watcher/i.test(line));
+    return `VS Code ${ended ? `ended by itself: ${ended}` : 'is still running'}. ${errors.length ? `It printed:\n${errors.slice(-15).join('\n')}` : 'It printed no errors.'}`;
+  };
+
+  let browser;
+  const close = async () => {
+    process.off('exit', stop);
+    await browser?.close().catch(() => {});
+    kill();
+    // Everything VS Code started has this folder in its command line.
+    const left = () => {
+      try {
+        return execFileSync('pgrep', ['-f', root], { encoding: 'utf8' }).trim();
+      } catch {
+        return '';
+      }
+    };
+    try {
+      await until('every process of the test window has ended', () => !left(), 10000);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  };
+  // The whole group: VS Code is many processes.
+  function kill() {
+    try { process.kill(-child.pid, 'SIGKILL'); } catch { /* it has ended */ }
+  }
+  // Also when the run is stopped halfway.
+  function stop() {
+    kill();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+  process.on('exit', stop);
+  ['SIGINT', 'SIGTERM'].forEach(signal => process.once(signal, () => process.exit(1)));
+
+  try {
+    browser = await until('VS Code answers', async () => {
+      if (child.exitCode !== null) return null;
+      return chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+    }, 60000);
+    const page = await until('a window opens', () => browser.contexts()[0].pages()[0], 30000);
+    await page.waitForSelector('.monaco-workbench .statusbar', { timeout: 60000 });
+    // Without a screen, VS Code makes a tiny window with no room for a sheet.
+    await page.setViewportSize({ width: 1400, height: 900 });
+    return { report, page, folder, close, ...actions(page) };
+  } catch (e) {
+    const story = report();
+    await close().catch(() => {});
+    throw new Error(`${e.message}\n${story}`);
+  }
+}
+
+// What a person does in the window.
+function actions(page) {
+  const picker = '.quick-input-widget:not([style*="display: none"])';
+
+  // Runs a command from the Command Palette by its full title.
+  async function command(title) {
+    await until(`the Command Palette offers "${title}"`, async () => {
+      if (!await page.locator(`${picker} input`).first().isVisible()) await page.keyboard.press('F1');
+      await page.locator(`${picker} input`).first().fill(`>${title}`, { timeout: 2000 });
+      const first = page.locator(`${picker} .monaco-list-row`).first();
+      return until(title, async () => (await first.innerText({ timeout: 500 })).includes(title), 2000);
+    });
+    await page.keyboard.press('Enter');
+  }
+
+  // Runs a function in the panel's own page, until its answer is truthy.
+  const inPanel = (what, ask, arg) => until(what, async () => {
+    let answer;
+    for (const frame of page.frames()) {
+      // A frame that is going away can't answer; the next one can.
+      const found = await frame.evaluate(() => !!document.getElementById('content') && !!document.getElementById('notice')).catch(() => false);
+      if (found) answer = await frame.evaluate(ask, arg);
+      if (answer) return answer;
+    }
+    return answer;
+  });
+
+  // The frame the panel is in now, for clicks and typing.
+  const panel = () => until('the panel is there', async () => {
+    for (const frame of page.frames()) {
+      if (await frame.locator('#content').isVisible().catch(() => false)) return frame;
+    }
+    return null;
+  });
+
+  // Drags the panel's left edge, as the list takes most of the width it starts with.
+  async function widen(by) {
+    const bar = page.locator('.part.auxiliarybar');
+    const before = await until('the panel has a place', () => bar.boundingBox());
+    // The handle beside that edge: on it in older versions, in a gap before it in newer ones.
+    const x = await until('the edge has a handle', () => page.evaluate(edge => [...document.querySelectorAll('.monaco-sash.vertical:not(.disabled)')]
+      .map(sash => sash.getBoundingClientRect()).filter(at => at.height > 0).map(at => at.x + at.width / 2)
+      .find(x => Math.abs(x - edge) < 8), before.x));
+    await page.mouse.move(x, before.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(x - by, before.y + 300, { steps: 5 });
+    await page.mouse.up();
+    await until('the panel is wider', async () => (await bar.boundingBox()).width >= before.width + by - 20);
+  }
+
+  // Clicks in the panel. A redraw can take the page away in the middle of a click, so it tries again.
+  const click = selector => until(`${selector} can be clicked`, async () => {
+    await (await panel()).locator(selector).click({ timeout: 3000 });
+    return true;
+  });
+
+  return { click, command, inPanel, panel, until, widen };
+}
+
+module.exports = { openWindow, VERSION };

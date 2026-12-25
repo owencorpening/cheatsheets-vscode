@@ -185,9 +185,12 @@ Report a problem or ask for a feature on [GitHub Issues](https://github.com/owen
 
 ```bash
 npm test                 # runs the tests with plain Node, no install needed
+npm run test:vscode      # tests the panel in a real VS Code (Node 24.5 or later)
 npx @vscode/vsce package # builds cheatsheets-<version>.vsix
 code --install-extension cheatsheets-0.2.0.vsix
 ```
+
+`npm run test:vscode` downloads the oldest VS Code the extension supports, about 150 MB, once. It uses a temporary profile and temporary sheets, never yours, and closes what it opened. On Linux no window appears; on a Mac one does. To use the newest VS Code, put `VSCODE_VERSION=stable` in front. A failed check leaves a picture of the window in `test/vscode/failures`.
 
 ## Releasing
 
