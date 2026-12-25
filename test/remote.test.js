@@ -18,7 +18,7 @@ const until = async (check, what) => {
   for (let i = 0; i < 400; i++) { if (check()) return; await new Promise(done => setTimeout(done, 5)); }
   assert.fail(`never happened: ${what || check}`);
 };
-const listed = view => [...view.webview.html.matchAll(/<li class="file-item[^"]*" data-file="([^"]*)"/g)].map(m => m[1]);
+const listed = view => [...view.webview.html.matchAll(/<button class="file-item[^"]*" data-file="([^"]*)"/g)].map(m => m[1]);
 const lastContent = view => view.posted.filter(m => m.command === 'content').at(-1);
 
 // remote: files on the remote machine, by full path. local: files in a cheatsheets folder on this computer.

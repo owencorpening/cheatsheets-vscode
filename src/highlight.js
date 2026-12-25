@@ -77,7 +77,7 @@ function renderMarkdown(raw) {
 // <body> when the theme changes, so an open sheet follows by itself.
 const PALETTES = {
   'body': ['#7ca668', '#569cd6', '#ce9178', '#b5cea8', '#dcdcaa', '#9cdcfe', '#4ec9b0', '#b5cea8', '#ce9178'],
-  'body.vscode-light': ['#008000', '#0000ff', '#a31515', '#096d48', '#795e26', '#001080', '#1f6f87', '#096d48', '#a31515'],
+  'body.vscode-light': ['#007000', '#0000ff', '#a31515', '#096d48', '#795e26', '#001080', '#1f6f87', '#096d48', '#a31515'],
   'body.vscode-high-contrast': ['#7ca668', '#569cd6', '#ce9178', '#b5cea8', '#dcdcaa', '#9cdcfe', '#4ec9b0', '#b5cea8', '#ce9178'],
   'body.vscode-high-contrast-light': ['#515151', '#0f4a85', '#a31515', '#096d48', '#5e2cbc', '#001080', '#185e73', '#096d48', '#a31515']
 };

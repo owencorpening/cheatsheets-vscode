@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The panel works without a mouse. Sheets in the list couldn't be reached by keyboard; now `Tab` goes to the list and the arrow keys, `Home`, `End` and letters move in it. See "Keyboard and screen readers" in the README.
+- Closing find, following a link and a refresh keep the keyboard's place, and showing the panel puts it on the open sheet.
+- Fixed: VS Code's shortcuts, such as `F1` and `F6`, did nothing while the keyboard was in an HTML sheet, and a sheet that uses `Tab` itself couldn't be left.
+- Screen readers hear the number of search results, "Copied" and the sheet that opens, once each. Checkboxes, code buttons, sheets and HTML frames have names.
+- In a narrow panel, or zoomed in, the list is above the sheet instead of squeezing it out.
+- Easier to read: search matches, sheet names in the list, quotes, the search box's hint and comments in light themes have more contrast.
+- An image that can't be shown says why in its place, not only when you point at it.
 - Fixed: after **Cheatsheets: Find in Open Sheet** or **Cheatsheets: Search All Sheets**, the cursor was sometimes not in the box, so typing did nothing.
 
 ## 0.3.0 (2026-12-25)

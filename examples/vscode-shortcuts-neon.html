@@ -184,6 +184,10 @@
             right: -100px;
             background: #ff00ff;
         }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation: none !important; transition: none !important; }
+        }
     </style>
 </head>
 <body>
