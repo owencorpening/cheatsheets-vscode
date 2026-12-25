@@ -12,6 +12,7 @@ const state = {
   configListeners: [],
   provider: null,
   clipboard: '',
+  external: [],
   editor: null,
   terminal: null,
   newTerminals: [],
@@ -36,6 +37,7 @@ const state = {
 
 class Uri {
   constructor(scheme, authority, p) { Object.assign(this, { scheme, authority, path: p }); }
+  static parse(text) { const [, scheme, rest] = /^([^:]+):(.*)$/.exec(text); return new Uri(scheme, '', rest); }
   static file(p) {
     const slashed = p.replace(/\\/g, '/');
     const uri = new Uri('file', '', slashed.startsWith('/') ? slashed : `/${slashed}`);
@@ -114,7 +116,7 @@ const vscode = {
   Range: class { constructor(...at) { this.at = at; } },
   Selection: class { constructor(start, end) { this.start = start; this.end = end; } },
   ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
-  env: { get remoteName() { return state.remoteRoot ? 'ssh-remote' : undefined; }, clipboard: { writeText(text) { state.clipboard = text; return Promise.resolve(); } } },
+  env: { get remoteName() { return state.remoteRoot ? 'ssh-remote' : undefined; }, openExternal(uri) { state.external.push(`${uri.scheme}:${uri.path}`); return Promise.resolve(true); }, clipboard: { writeText(text) { state.clipboard = text; return Promise.resolve(); } } },
   Uri,
   FileType,
   RelativePattern: class { constructor(base, pattern) { this.base = base; this.pattern = pattern; } },

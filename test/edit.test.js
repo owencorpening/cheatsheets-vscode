@@ -45,8 +45,8 @@ async function setup(files, { config = {}, stored = {}, remote, open = true } = 
   return { dir, root, view, stored };
 }
 
-test('all three are commands, with buttons in the panel\'s title bar', () => {
-  const ids = ['cheatsheets.edit', 'cheatsheets.new', 'cheatsheets.chooseFolder'];
+test('back and all three are commands, with buttons in the panel\'s title bar', () => {
+  const ids = ['cheatsheets.back', 'cheatsheets.edit', 'cheatsheets.new', 'cheatsheets.chooseFolder'];
   for (const id of ids) assert.ok(pkg.contributes.commands.find(c => c.command === id && c.category === 'Cheatsheets' && c.icon));
   assert.deepStrictEqual(pkg.contributes.menus['view/title'].map(m => m.command), ids);
 });

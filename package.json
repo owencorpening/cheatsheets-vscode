@@ -92,6 +92,12 @@
         "enablement": "config.cheatsheets.followEditor"
       },
       {
+        "command": "cheatsheets.back",
+        "title": "Back to Previous Sheet",
+        "category": "Cheatsheets",
+        "icon": "$(arrow-left)"
+      },
+      {
         "command": "cheatsheets.edit",
         "title": "Edit Open Sheet",
         "category": "Cheatsheets",
@@ -112,6 +118,11 @@
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "cheatsheets.back",
+          "when": "view == cheatsheets.panel",
+          "group": "navigation@0"
+        },
         {
           "command": "cheatsheets.edit",
           "when": "view == cheatsheets.panel",

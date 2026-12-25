@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Images beside a sheet are shown, such as `![Keys](img/keys.png)`, also in subfolders and in HTML sheets. Only images inside your cheatsheets folder can be loaded.
+- Links between sheets work: `[Git](git.md)` opens that sheet in the panel, `[Pods](k8s.md#pods)` goes to a heading, and `[Down](#last-part)` scrolls. A link to a sheet that isn't there says so.
+- **Back**, with a button, `Alt+Left` (Mac: `Ctrl+-`) or **Cheatsheets: Back to Previous Sheet**, returns to the previous sheet where you left it.
+- Fixed: clicking a link in an HTML sheet could replace the sheet with an error page. Its web links now open in your browser.
 - Search across all your cheatsheets: a box above the list looks in sheet names and text, and shows each matching sheet with a short piece of the text. A Markdown sheet opens at the match. `Esc` brings back the full list.
 - Find in the open Markdown sheet with `Ctrl+F` (Mac: `Cmd+F`) in the panel, with next and previous.
 - Two new commands: **Cheatsheets: Search All Sheets** and **Cheatsheets: Find in Open Sheet**.
