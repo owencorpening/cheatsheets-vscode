@@ -30,6 +30,7 @@ extension/src/extension.js
 extension/src/files.js
 extension/src/follow.js
 extension/src/highlight.js
+extension/src/links.js
 extension/src/names.js
 extension/src/search.js
 extension/src/store.js

@@ -5,10 +5,13 @@ const { SEPARATOR, INLINE_TAGS, findAll, htmlToText, searchSheets } = require('.
 const { renderMarkdown, HIGHLIGHT_CSS } = require('./highlight');
 const { sheetFor } = require('./follow');
 const { groupSheets, isSheet } = require('./files');
+const { findTarget, imageType, isRelative, resolve } = require('./links');
 const { CLASH, LocalStore, NO_FOLDER, findStore, when, whenAll } = require('./store');
 const { displayName, newSheetName, shortName } = require('./names');
 
 let panel = null;
+
+const MAX_BACK = 50;
 
 function activate(context) {
   const provider = new CheatsheetViewProvider(context.extensionUri, context.workspaceState);
@@ -34,6 +37,10 @@ function activate(context) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand('cheatsheets.togglePin', () => provider.togglePin())
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('cheatsheets.back', () => provider.goBack())
   );
 
   context.subscriptions.push(
@@ -86,6 +93,8 @@ class CheatsheetViewProvider {
     // The pinned sheet stays open until it's released, also after VS Code restarts.
     this._pinned = storage.get('pinnedSheet', null);
     this._active = this._pinned;
+    // The sheets shown before this one, the latest last.
+    this._back = [];
     this._watcher = null;
     this._watchedKey = null;
     // Answers from a remote folder can arrive late. Each kind of request has a number, and only the newest counts.
@@ -108,6 +117,7 @@ class CheatsheetViewProvider {
   dispose() {
     if (this._watcher) this._watcher.dispose();
     clearTimeout(this._refreshTimer);
+    clearTimeout(this._imageTimer);
   }
 
   // Watch the cheatsheets folder so added, renamed, or edited files show up without a manual Refresh.
@@ -122,6 +132,11 @@ class CheatsheetViewProvider {
     const pattern = new vscode.RelativePattern(store.uri, '**');
     this._watcher = vscode.workspace.createFileSystemWatcher(pattern);
     let sheetChanged = false;
+    const images = uri => {
+      if (!uri || !imageType(uri.path)) return;
+      clearTimeout(this._imageTimer);
+      this._imageTimer = setTimeout(() => this._view && this._view.webview.postMessage({ command: 'imagesChanged' }), 300);
+    };
     const later = uri => {
       if (uri && !store.canMatter(uri)) return;
       if (!uri || isSheet(uri.path)) sheetChanged = true;
@@ -137,18 +152,23 @@ class CheatsheetViewProvider {
         });
       }, 300);
     };
-    this._watcher.onDidCreate(later);
-    this._watcher.onDidDelete(later);
-    this._watcher.onDidChange(uri => { if (!uri || isSheet(uri.path)) later(uri); });
+    this._watcher.onDidCreate(uri => { images(uri); later(uri); });
+    this._watcher.onDidDelete(uri => { images(uri); later(uri); });
+    this._watcher.onDidChange(uri => { images(uri); if (!uri || isSheet(uri.path)) later(uri); });
   }
 
   resolveWebviewView(webviewView) {
     this._view = webviewView;
-    webviewView.webview.options = { enableScripts: true };
+    // The page gets no files by address, not even the open project's. Images are read here and sent to it.
+    webviewView.webview.options = { enableScripts: true, localResourceRoots: [] };
     when(this.follow(vscode.window.activeTextEditor, false), () => this._render());
 
     webviewView.webview.onDidReceiveMessage(msg => {
       if (msg.command === 'load') this._load(msg.file);
+      if (msg.command === 'openLink') this._openLink(String(msg.href));
+      if (msg.command === 'openWeb') this._openWeb(String(msg.url));
+      if (msg.command === 'back') this.goBack();
+      if (msg.command === 'image') this._sendImage(String(msg.file), String(msg.src));
       if (msg.command === 'toggleGroup') this._setCollapsed(String(msg.dir), msg.collapsed === true);
       if (msg.command === 'togglePin') this.togglePin();
       if (msg.command === 'search') {
@@ -240,7 +260,7 @@ class CheatsheetViewProvider {
   // Show the panel with a sheet that was just made: in the list, not in search results, and in open groups.
   async _select(store, file) {
     this._turns.load++;
-    this._active = file;
+    this._setActive(file);
     if (this._pinned) this._setPinned(file);
     this._query = '';
     file.split('/').slice(0, -1).forEach((_, i, names) => {
@@ -291,15 +311,69 @@ class CheatsheetViewProvider {
     return true;
   }
 
-  // Open the sheet picked in the list.
-  _load(file) {
+  // Change which sheet is open, and remember the one before.
+  _setActive(file) {
+    if (this._active && this._active !== file) this._back = [...this._back, this._active].slice(-MAX_BACK);
+    this._active = file;
+  }
+
+  // Open the sheet picked in the list, or the one a link leads to, at a heading if the link names one.
+  _load(file, fragment = '', missing = null) {
     const turn = ++this._turns.load;
     return when(this._canOpen(file), ok => {
-      if (!ok || turn !== this._turns.load) return;
-      this._active = file;
+      if (turn !== this._turns.load) return;
+      if (!ok) return missing && this._notify(missing);
+      this._setActive(file);
       // With a pin on, it moves to the sheet picked by hand.
       if (this._pinned) this._setPinned(file);
-      return this._renderFile(file);
+      return this._renderFile(file, fragment ? { fragment } : {});
+    });
+  }
+
+  // A relative link in the open sheet was clicked.
+  _openLink(href) {
+    if (!this._active || !isRelative(href)) return;
+    const to = resolve(this._active, href);
+    if (!to) return this._notify(`That link leads outside your cheatsheets folder: ${href}`);
+    if (!isSheet(to.file)) return this._notify(`Only .md and .html sheets open here, not ${to.file}`);
+    if (to.file === this._active) return this._view.webview.postMessage({ command: 'goTo', fragment: to.fragment });
+    return this._load(to.file, to.fragment, `There is no sheet called ${to.file}`);
+  }
+
+  // A web link in an HTML sheet. VS Code opens those in Markdown sheets by itself, but doesn't see these.
+  _openWeb(url) {
+    if (/^(https?|mailto):/i.test(url)) return vscode.env.openExternal(vscode.Uri.parse(url));
+  }
+
+  // Go back to the sheet that was open before this one, skipping any that are gone.
+  async goBack() {
+    const turn = ++this._turns.load;
+    let file = null;
+    while (!file && this._back.length) {
+      const last = this._back.pop();
+      const ok = last !== this._active && await this._canOpen(last);
+      // Another sheet was opened while a remote folder was asked.
+      if (turn !== this._turns.load) return;
+      if (ok) file = last;
+    }
+    if (!file) return this._view && this._notify('There is no earlier sheet');
+    this._active = file;
+    if (this._pinned) this._setPinned(file);
+    if (this._view) return this._renderFile(file, { back: true });
+  }
+
+  // Send the page an image that the sheet `file` shows. Only images inside the cheatsheets folder are read.
+  _sendImage(file, src) {
+    const store = this._getStore();
+    const to = store && isRelative(src) ? resolve(file, src) : null;
+    const type = to && imageType(to.file);
+    return when(type ? store.readImage(to.file) : null, found => {
+      const answer = { command: 'image', file, src };
+      if (found && found.bytes) answer.url = `data:${type};base64,${found.bytes.toString('base64')}`;
+      else if (found) answer.problem = `This image is over 20 MB: ${to.file}`;
+      else if (!to) answer.problem = `This image is outside your cheatsheets folder: ${src}`;
+      else answer.problem = type ? `Image not found in your cheatsheets folder: ${to.file}` : `Not an image that can be shown: ${to.file}`;
+      this._view.webview.postMessage(answer);
     });
   }
 
@@ -333,7 +407,7 @@ class CheatsheetViewProvider {
       const file = files.includes(own) ? own : sheetFor(files, document.languageId, map,
         pattern => vscode.languages.match({ pattern }, document) > 0);
       if (!file || file === this._active) return;
-      this._active = file;
+      this._setActive(file);
       if (this._view && show) return this._renderFile(file);
     });
   }
@@ -404,6 +478,7 @@ class CheatsheetViewProvider {
     const store = findStore(setting, vscode.workspace.workspaceFolders);
     if (!store || !this._store || store.key !== this._store.key) {
       this._store = store;
+      this._back = [];
       this._files = null;
       this._texts = new Map();
       this._reading = null;
@@ -455,11 +530,12 @@ class CheatsheetViewProvider {
     });
   }
 
-  _renderFile(file) {
+  // more: where to show it, { fragment } or { back: true }. The start if neither.
+  _renderFile(file, more = {}) {
     const store = this._getStore();
     return when(this._canOpen(file), ok => ok && when(this._readSheet(store, file), content => {
       if (this._active !== file) return;
-      this._view.webview.postMessage({ command: 'content', html: content, file, isHtml: file.endsWith('.html') });
+      this._view.webview.postMessage({ command: 'content', html: content, file, isHtml: file.endsWith('.html'), ...more });
     }));
   }
 
@@ -766,6 +842,9 @@ ${HIGHLIGHT_CSS}
     text-align: left;
   }
   #content th { background: var(--vscode-textCodeBlock-background); font-weight: 600; }
+  #content:focus { outline: none; }
+  #content img { max-width: 100%; }
+  #content img.no-image { padding: 2px 6px; border: 1px dashed var(--vscode-widget-border, #888); font-size: 0.9em; }
   #content a { color: var(--vscode-textLink-foreground); }
   #content blockquote {
     border-left: 3px solid var(--vscode-focusBorder);
@@ -809,7 +888,7 @@ ${HIGHLIGHT_CSS}
       <button id="find-next" title="Next match (Enter)" aria-label="Next match">&#8595;</button>
       <button id="find-close" title="Close (Esc)" aria-label="Close">&#10005;</button>
     </div>
-    <div id="content">${noFolderMsg || initialHtml}</div>
+    <div id="content" tabindex="-1">${noFolderMsg || initialHtml}</div>
   </div>
   <div id="notice" role="status"></div>
 <script>
@@ -1045,6 +1124,136 @@ ${HIGHLIGHT_CSS}
     e.stopPropagation();
   });
 
+  // ---- Images and links in a sheet ----
+
+  ${isRelative.toString()}
+  ${findTarget.toString()}
+
+  const frame = () => byId('content').querySelector('iframe');
+  // The document the sheet is in: an HTML sheet has its own.
+  const sheetPage = () => (activeIsHtml ? frame() && frame().contentDocument : document);
+  const scroller = () => (activeIsHtml ? sheetPage() && sheetPage().scrollingElement : byId('content'));
+  // How far down each sheet was when it was left, for going back.
+  const places = {};
+  // Puts the sheet where it was asked to be. Run again as images arrive and move the text, until the user scrolls.
+  let place = null;
+  const stopPlacing = () => { place = null; };
+  ['wheel', 'mousedown', 'keydown', 'touchstart'].forEach(type => window.addEventListener(type, stopPlacing, { capture: true, passive: true }));
+
+  function goTo(fragment) {
+    const page = sheetPage();
+    if (!page) return;
+    const target = fragment && findTarget(activeIsHtml ? page : { getElementById: id => inContent(id), querySelectorAll: s => byId('content').querySelectorAll(s) }, fragment);
+    if (!target && fragment && fragment.toLowerCase() !== 'top') return showNotice('There is no heading called ' + fragment + ' in this sheet');
+    place = () => (target ? target.scrollIntoView() : scroller().scrollTo(0, 0));
+    place();
+  }
+
+  // An element of the sheet by its id, not one of the panel's own.
+  function inContent(id) {
+    return Array.from(byId('content').querySelectorAll('[id]')).find(e => e.id === id) || null;
+  }
+
+  function setPlace(msg) {
+    place = null;
+    if (msg.fragment) return goTo(msg.fragment);
+    if (!msg.back) return;
+    const top = places[msg.file] || 0;
+    place = () => { const box = scroller(); if (box) box.scrollTop = top; };
+    place();
+  }
+
+  // Ask for the images that are in the cheatsheets folder. Web images are left to load by themselves.
+  function takeImages(root) {
+    const wanted = new Set();
+    root.querySelectorAll('img[src]').forEach(img => {
+      const src = img.getAttribute('src');
+      if (!isRelative(src)) return;
+      img.dataset.sheetSrc = src;
+      img.removeAttribute('src');
+      wanted.add(src);
+    });
+    return wanted;
+  }
+
+  function askForImages(wanted) {
+    wanted.forEach(src => vscode.postMessage({ command: 'image', file: active, src }));
+  }
+
+  const sheetImages = () => (sheetPage() ? Array.from(sheetPage().querySelectorAll('img[data-sheet-src]')) : []);
+
+  function showImage(msg) {
+    if (msg.file !== active) return;
+    sheetImages().filter(img => img.dataset.sheetSrc === msg.src).forEach(img => {
+      img.classList.toggle('no-image', !msg.url);
+      if (msg.url) {
+        if (img.dataset.problem) { img.removeAttribute('title'); delete img.dataset.problem; }
+        img.onload = () => { if (place) place(); };
+        img.src = msg.url;
+      } else {
+        img.removeAttribute('src');
+        if (!img.alt) img.alt = msg.src;
+        img.title = msg.problem;
+        img.dataset.problem = 'yes';
+      }
+    });
+  }
+
+  // A link inside the folder, or to a heading. Everything else in a Markdown sheet is left to VS Code.
+  function clickLink(e) {
+    if (e.defaultPrevented) return;
+    const link = e.target.closest && e.target.closest('a[href]');
+    if (!link) return;
+    const href = link.getAttribute('href').trim();
+    if (href.startsWith('#')) {
+      goTo(safeDecode(href.slice(1)));
+    } else if (isRelative(href)) {
+      vscode.postMessage({ command: 'openLink', href });
+    } else if (activeIsHtml && e.isTrusted) {
+      vscode.postMessage({ command: 'openWeb', url: href.startsWith('//') ? 'https:' + href : href });
+    } else if (!activeIsHtml) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function safeDecode(text) {
+    try { return decodeURIComponent(text); } catch { return text; }
+  }
+
+  byId('content').addEventListener('click', clickLink);
+
+  // Alt+Left, or Control+- on a Mac, as VS Code's own Go Back. It's handled here because VS Code has no way to
+  // give a shortcut to a webview only while it has the focus.
+  function backKey(e) {
+    const mac = navigator.platform.startsWith('Mac');
+    const back = mac ? e.ctrlKey && !e.altKey && e.code === 'Minus' : e.altKey && !e.ctrlKey && e.key === 'ArrowLeft';
+    if (!back || e.shiftKey || e.metaKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    vscode.postMessage({ command: 'back' });
+  }
+  document.addEventListener('keydown', backKey);
+
+  // An HTML sheet's page, once it's there: its images, its links and the back key.
+  function setUpFrame(ready) {
+    const box = frame();
+    if (!box) return;
+    box.addEventListener('load', () => {
+      const page = box.contentDocument;
+      if (!page || box !== frame()) return;
+      askForImages(takeImages(page));
+      page.addEventListener('click', clickLink);
+      page.addEventListener('keydown', e => { if (!e.defaultPrevented) backKey(e); });
+      ['wheel', 'mousedown', 'keydown', 'touchstart'].forEach(type => page.addEventListener(type, stopPlacing, { capture: true, passive: true }));
+      ready();
+    }, { once: true });
+  }
+
+  if (activeIsHtml) setUpFrame(() => {});
+  else askForImages(takeImages(byId('content')));
+
   function enableCheckboxes(file) {
     const state = vscode.getState() || {};
     const checks = state[file] || {};
@@ -1097,7 +1306,8 @@ ${HIGHLIGHT_CSS}
   function showNotice(text) {
     clearTimeout(noticeTimer);
     byId('notice').textContent = text;
-    noticeTimer = setTimeout(() => { byId('notice').textContent = ''; }, 2000);
+    // Longer messages stay longer.
+    noticeTimer = setTimeout(() => { byId('notice').textContent = ''; }, Math.max(2000, text.length * 70));
   }
 
   // A new sheet may be far down the list.
@@ -1112,20 +1322,36 @@ ${HIGHLIGHT_CSS}
     if (msg.command === 'openFind') focusFind();
     if (msg.command === 'notice') showNotice(msg.text);
     if (msg.command === 'pinned') showPin(msg.pinned);
+    if (msg.command === 'goTo') goTo(msg.fragment);
+    if (msg.command === 'image') showImage(msg);
+    if (msg.command === 'imagesChanged') askForImages(new Set(sheetImages().map(img => img.dataset.sheetSrc)));
     if (msg.command === 'content') {
+      byId('notice').textContent = '';
+      const left = scroller();
+      if (left && active) places[active] = left.scrollTop;
       // The sheet may have been opened by following the editor, not from the list.
       setActive(msg.file);
       document.querySelectorAll('.file-item.active').forEach(x => x.scrollIntoView({ block: 'nearest' }));
       const el = document.getElementById('content');
+      // The link that was followed goes away with its sheet, so keep the keyboard here.
+      if (el !== document.activeElement && el.contains(document.activeElement)) el.focus({ preventScroll: true });
+      activeIsHtml = msg.isHtml;
       if (msg.isHtml) {
         el.innerHTML = '<iframe srcdoc="' + msg.html.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '" style="width:100%;height:100%;border:none;"></iframe>';
+        setUpFrame(() => setPlace(msg));
       } else {
-        el.innerHTML = msg.html;
+        // Filled in a template first, so relative images aren't asked for from the wrong place.
+        const sheet = document.createElement('template');
+        sheet.innerHTML = msg.html;
+        const wanted = takeImages(sheet.content);
+        el.replaceChildren(sheet.content);
+        askForImages(wanted);
         enableCheckboxes(msg.file);
         addCodeButtons();
       }
-      activeIsHtml = msg.isHtml;
       el.scrollTop = 0;
+      place = null;
+      if (!msg.isHtml) setPlace(msg);
       const wanted = findAfterLoad && findAfterLoad.file === msg.file ? findAfterLoad.query : null;
       findAfterLoad = null;
       matches = [];

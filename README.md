@@ -16,13 +16,14 @@ Keep your own reference notes open while you code. Cheatsheets shows the Markdow
 - **Markdown and HTML.** Write quick sheets in Markdown (tables, code blocks, and task lists all render), or build fully styled reference pages in HTML.
 - **Search.** Look through every sheet at once, or find a word in the one you have open.
 - **Coloured code.** Code blocks in Markdown sheets are highlighted, in colours that suit your theme.
+- **Images and links.** Show a picture that sits beside the sheet, and link from one sheet to another.
 - **Use a code block in one click.** Copy it, insert it into your file, or send it to the terminal.
 - **Follows your editor, if you like.** Switch to a Python file and your Python sheet opens.
 - **Your own folder.** Every `.md` and `.html` file in the folder appears in the list, sorted by name. Subfolders are groups you can close.
 - **Edit and add sheets.** Open the current sheet in an editor, or start a new one, from the panel or the Command Palette.
 - **Stays current.** Add, rename, or edit a file and the panel updates on its own.
 - **Checklists that remember.** Tick a `- [ ]` box and it stays ticked the next time you open the sheet.
-- **Fully local.** Nothing is sent anywhere, and no internet connection is needed.
+- **Fully local.** Nothing is sent anywhere, and no internet connection is needed, unless a sheet of yours shows an image from the web.
 
 ## Get started
 
@@ -41,6 +42,7 @@ The folder is saved in the **Cheatsheets: Folder** setting, where you can also t
 |------|-----|
 | Show the panel, or hide the sidebar | `Ctrl+Alt+C` (Mac: `Ctrl+Cmd+C`), or **Cheatsheets: Toggle Panel** |
 | Open a cheatsheet | Click it in the list |
+| Go back to the previous sheet | `Alt+Left` (Mac: `Ctrl+-`) in the panel, the arrow button at the top, or **Cheatsheets: Back to Previous Sheet** |
 | Edit the open sheet | The pencil button at the top of the panel, or **Cheatsheets: Edit Open Sheet** |
 | Make a new sheet | The new file button, or **Cheatsheets: New Sheet** |
 | Choose the cheatsheets folder | The folder button, or **Cheatsheets: Choose Folder** |
@@ -60,6 +62,20 @@ In a narrow panel, the buttons at the top are in its **…** menu.
 
 **New sheet** asks for a name and makes a Markdown file with that name as its heading, ready to type in. It goes in the same subfolder as the open sheet, or at the top level if that's where the open sheet is. A name that is already taken is refused, and so is one with a `/` or another character that Windows doesn't allow in file names.
 
+## Images and links
+
+**Images** work as in VS Code's own Markdown preview: `![Keys](img/keys.png)` shows `img/keys.png` from the sheet's folder. For a path with spaces, write `![Keys](<my pics/keys.png>)` or use `%20`. A path that starts with `/` starts at the top of your cheatsheets folder.
+
+- PNG, JPEG, GIF, WebP, SVG, AVIF, BMP and ICO, up to 20 MB each.
+- Only images inside your cheatsheets folder are shown. `../` can't lead out of it, and neither can a linked (symlinked) file or folder. An image that can't be shown has a dashed outline; point at it to see why.
+- Images from the web (`https://...`) load from the web each time the sheet opens, as they always have. That needs a connection, and the site can see the request.
+
+**Links** to another sheet, such as `[Git](git.md)` or `[Pods](work/k8s.md#pods--services)`, open it in the panel. The part after `#` is a heading's name in lower case with dashes for spaces, as on GitHub. `[Down](#last-part)` scrolls within the sheet. Web links open in your browser.
+
+**Back** returns to the sheet you had open before, at the place you left it.
+
+**HTML sheets** get the same for `<img>` tags and links that are in the page when it opens. Images from CSS, `srcset`, or added later by a script need a web address or a `data:` one.
+
 ## Subfolders
 
 Put sheets in subfolders and each one gets a heading in the list, after the sheets at the top level. Groups can hold groups, up to 5 levels deep. A group you close stays closed, also after a restart.
@@ -74,14 +90,14 @@ If you haven't set a folder, this covers the subfolders of the project you have 
 
 Your sheets come with you. Cheatsheets runs on your own computer, so the folder you set is the same one in every window, local or remote. Install it on your own computer; it doesn't need to be on the remote machine.
 
-- **Edit and New sheet** work on your sheets wherever they are. **Choose folder** picks a folder on your own computer.
+- **Edit, New sheet, images and links** work on your sheets wherever they are. **Choose folder** picks a folder on your own computer.
 - **Folder not set:** the project you have open is used, also when it's on the remote machine.
 - **Sheets kept on the remote machine:** set **Cheatsheets: Folder** to their full path there, for example `/home/you/cheatsheets`. A path that isn't on your computer is looked for on the remote machine, once a folder there is open. To use it for that machine only, set it in the **Remote** tab of Settings.
 - **The same path in both places:** the one on your computer is used.
 - `~` means your home folder on your own computer. For the remote one, write the full path.
-- Linked files on the remote machine aren't listed, because VS Code can't tell where they lead.
+- Linked files on the remote machine aren't listed, and linked images aren't shown, because VS Code can't tell where they lead.
 
-Tested in a Remote - SSH window from Linux to Linux. WSL, dev containers and Codespaces should work the same way but haven't been tested. In Codespaces in a browser there is no "your own computer", so only sheets in the codespace can be used.
+Tested in a Remote - SSH window from Linux to Linux, before images and links between sheets were added; those have automated tests only. WSL, dev containers and Codespaces should work the same way but haven't been tested. In Codespaces in a browser there is no "your own computer", so only sheets in the codespace can be used.
 
 ## Search
 
@@ -157,7 +173,7 @@ See [docs/competitors.md](https://github.com/owencorpening/cheatsheets-vscode/bl
 
 ## Privacy
 
-Cheatsheets reads files only from the folder you choose, and the only files it writes are the new sheets you ask for. It collects nothing, sends nothing, and has no analytics. Checkbox state is kept by VS Code on your own machine.
+Cheatsheets reads files only from the folder you choose, and the only files it writes are the new sheets you ask for. It collects nothing, sends nothing, and has no analytics. If a sheet of yours shows an image from the web, that site gets the request for it. Checkbox state is kept by VS Code on your own machine.
 
 ## Support
 

@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const vscode = require('vscode');
+const { MAX_IMAGE } = require('./links');
 const { MAX_DEPTH, canMatter, isInside, isSheet, isSkipped, listSheets } = require('./files');
 
 const isPromise = value => !!value && typeof value.then === 'function';
@@ -43,6 +44,19 @@ class LocalStore {
       const stamp = `${mtimeMs}:${size}`;
       if (stamp === known) return { stamp };
       return this.isInside(file) ? { stamp, raw: fs.readFileSync(target, 'utf8') } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // The bytes of an image inside the folder: { bytes }, { tooBig: true }, or null.
+  readImage(file) {
+    const target = path.join(this.folder, file);
+    try {
+      if (!this.isInside(file)) return null;
+      const stat = fs.statSync(target);
+      if (!stat.isFile()) return null;
+      return stat.size > MAX_IMAGE ? { tooBig: true } : { bytes: fs.readFileSync(target) };
     } catch {
       return null;
     }
@@ -129,6 +143,17 @@ class RemoteStore {
       if (stamp === known) return { stamp };
       if (!await this.isInside(file)) return null;
       return { stamp, raw: Buffer.from(await vscode.workspace.fs.readFile(target)).toString('utf8') };
+    } catch {
+      return null;
+    }
+  }
+
+  async readImage(file) {
+    try {
+      if (!await this.isInside(file)) return null;
+      const { type, size } = await vscode.workspace.fs.stat(this.at(file));
+      if (type !== vscode.FileType.File) return null;
+      return size > MAX_IMAGE ? { tooBig: true } : { bytes: Buffer.from(await vscode.workspace.fs.readFile(this.at(file))) };
     } catch {
       return null;
     }
