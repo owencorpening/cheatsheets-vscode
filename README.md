@@ -103,11 +103,13 @@ Tested in a Remote - SSH window from Linux to Linux, before images and links bet
 
 ![Searching for "stash": two sheets listed with the matching text, and the first one open at the match](https://raw.githubusercontent.com/owencorpening/cheatsheets-vscode/master/images/screenshot-search.png)
 
-**Across all sheets.** Type in the box above the list. It looks in sheet names and text, ignoring case, and shows each matching sheet with a short piece of the text and the number of matches. Click a result, or press `Enter` for the first one. A Markdown sheet opens at the first match, highlighted. An HTML sheet opens at the top. `Esc` clears the search and brings back the full list.
+**Across all sheets.** Type in the box above the list. It looks in sheet names and text, ignoring case, and shows each matching sheet with a short piece of the text and the number of matches. Click a result, or press `Enter` for the first one. A sheet opens at the first match, highlighted. `Esc` clears the search and brings back the full list.
 
-**In the open sheet.** Click in the panel and press `Ctrl+F` (Mac: `Cmd+F`). `Enter` goes to the next match, `Shift+Enter` to the previous one, and `Esc` closes the find bar. This works in Markdown sheets only.
+**In the open sheet.** Click in the panel and press `Ctrl+F` (Mac: `Cmd+F`). `Enter` goes to the next match, `Shift+Enter` to the previous one, and `Esc` closes the find bar. It works in Markdown and HTML sheets, also when the focus is inside an HTML sheet, unless the sheet's own script uses the key.
 
-HTML sheets are searched by their text, not their tags, styles or scripts. Text that a sheet's own script adds, or that its styles hide, isn't handled specially: added text isn't found, and hidden text is.
+The two treat HTML sheets a little differently. Search reads the file: its text, not its tags, styles or scripts, so it doesn't find text that a script adds, and it does find text that the styles hide. Find reads the open sheet as shown, so it's the other way round, and a search result can open with "No matches" when its text is hidden. Text in a closed `<details>` is found once you open it. Find doesn't look in text boxes, frames inside the sheet, or text added by CSS.
+
+Matches in an HTML sheet are painted over its text in yellow and orange, and its elements aren't changed. The panel can do this because the sheet's frame belongs to the panel; no security setting was loosened for it.
 
 ## Code blocks
 
