@@ -122,7 +122,10 @@ async function inList(file) {
     if (search.value) { search.value = ''; search.dispatchEvent(new Event('input')); }
     return !document.getElementById('files').hidden;
   });
+  // The sheet is drawn again also when it's open already, and keys pressed before that would be lost.
+  await win.inPanel('the old sheet is marked', () => { document.getElementById('content').firstElementChild.oldSheet = true; return true; });
   await win.click(`#files [data-file="${file}"]`);
+  await win.inPanel('the sheet is drawn', () => { const first = document.getElementById('content').firstElementChild; return first && !first.oldSheet; });
   await opened(file);
   await at(file);
 }
