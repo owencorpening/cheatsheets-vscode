@@ -7,7 +7,7 @@ NAME="Cheatsheets"
 BASE=master
 OUT=dist                 # git-ignored folder in the checkout for the finished package
 VERSION_LIKE="0.3.0"
-MAX_VSIX=200000          # bytes; 0.3.0 is about 52 KB
+MAX_VSIX=200000          # bytes; 0.3.0 is about 80 KB
 RELEASE_YML=.github/workflows/release.yml
 PAGE="https://marketplace.visualstudio.com/items?itemName=owencorpening.oat-cheatsheets"
 
@@ -22,13 +22,17 @@ extension/images/icon.png
 extension/media/icon.svg
 extension/media/marked-LICENSE.md
 extension/media/marked.cjs
+extension/media/prism-LICENSE.md
+extension/media/prism.cjs
 extension/package.json
 extension/readme.md
 extension/src/extension.js
 extension/src/files.js
 extension/src/follow.js
+extension/src/highlight.js
 extension/src/names.js
 extension/src/search.js
+extension/src/store.js
 '
 
 version_ok() { [[ "$1" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; }

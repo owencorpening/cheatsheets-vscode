@@ -1,2 +1,5 @@
 media/marked.cjs is marked (https://github.com/markedjs/marked), MIT licensed.
 See media/marked-LICENSE.md.
+
+media/prism.cjs is Prism (https://github.com/PrismJS/prism), MIT licensed.
+See media/prism-LICENSE.md.
