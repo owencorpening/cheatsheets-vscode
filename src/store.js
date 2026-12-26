@@ -17,6 +17,8 @@ const whenAll = (values, next) => (values.some(isPromise) ? Promise.all(values).
 // Why a new sheet couldn't be made, as an error's code.
 const CLASH = 'CLASH';
 const NO_FOLDER = 'NO_FOLDER';
+// A name as Windows and macOS compare names: without capitals, and with one way to write an accent.
+const fold = name => name.normalize('NFC').toLowerCase();
 const coded = code => Object.assign(new Error(code), { code });
 
 class LocalStore {
@@ -79,12 +81,31 @@ class LocalStore {
     return fs.existsSync(path.join(this.folder, name));
   }
 
-  // Write a new file and never replace one: "wx" fails if anything, even a broken link, has the name.
+  // The listed sheet that is the same file as `name`, for a name written with other capitals. Undefined if none is.
+  // Whether the two are one file is for the system to say: Git.md and git.md can also be two.
+  sameAs(files, name) {
+    const target = path.join(this.folder, name);
+    return files.find(file => {
+      const listed = path.join(this.folder, file);
+      if (fold(listed) !== fold(target)) return false;
+      try {
+        const [a, b] = [listed, target].map(p => fs.statSync(p, { bigint: true }));
+        return a.ino === b.ino && a.dev === b.dev;
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  // Write a new file and never replace one: "wx" fails if anything has the name. On Windows it doesn't for a broken
+  // link, and would make the file the link names, so that is looked for first.
   // Throws CLASH then, and NO_FOLDER if the folder isn't there or has become a link to somewhere else.
   create(dir, name, text) {
     if (dir ? !this.isInside(dir) : !this.exists('')) throw coded(NO_FOLDER);
+    const target = path.join(this.folder, dir, name);
+    if (fs.lstatSync(target, { throwIfNoEntry: false })) throw coded(CLASH);
     try {
-      fs.writeFileSync(path.join(this.folder, dir, name), text, { flag: 'wx' });
+      fs.writeFileSync(target, text, { flag: 'wx' });
     } catch (e) {
       throw e.code === 'EEXIST' ? coded(CLASH) : e;
     }
@@ -180,6 +201,12 @@ class RemoteStore {
       if (e && e.code === 'FileNotFound') return false;
       throw e;
     }
+  }
+
+  // As in LocalStore. A name that isn't listed, yet is a file and no link, is a listed one in other capitals.
+  async sameAs(files, name) {
+    const file = files.find(f => fold(f) === fold(name));
+    return file && await this.isInside(name) ? file : undefined;
   }
 
   // VS Code's writeFile replaces files and makes missing folders, and has no option not to, so look first.

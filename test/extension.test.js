@@ -7,6 +7,10 @@ const vm = require('vm');
 const { vscode, state, fakeView, fakeEditor, fakeTerminal } = require('./vscode-mock');
 const ext = require('../src/extension');
 
+// A name that needs escaping. Windows doesn't allow < and > in one, but it does allow &.
+const onWindows = process.platform === 'win32';
+const tag = name => (onWindows ? `&lt;${name}&gt;` : `<${name}>`);
+
 // Stands in for VS Code's per-workspace storage.
 function fakeStorage(values = {}) {
   return {
@@ -61,9 +65,10 @@ test('renders markdown tables', () => {
 });
 
 test('escapes file names and folder paths in the panel HTML', () => {
-  const { view } = setup({ '<b>x.md': '# hi' });
-  assert.match(view.webview.html, /&lt;b&gt;x/);
-  assert.doesNotMatch(view.webview.html, /<b>x/);
+  const { view } = setup({ [`${tag('b')}x.md`]: '# hi' });
+  assert.match(view.webview.html, onWindows ? /&amp;lt;b&amp;gt;x/ : /&lt;b&gt;x/);
+  // Without the page's script, which has the name as a JavaScript string.
+  assert.doesNotMatch(view.webview.html.split('<script>')[0], onWindows ? /&lt;b&gt;x/ : /<b>x/);
 });
 
 test('loads a clicked file and keeps it open after a refresh', () => {
@@ -140,6 +145,22 @@ function searchFor(view, query) {
   return { html: msg.html, files: Array.from(msg.html.matchAll(/data-file="([^"]*)"/g), m => m[1]) };
 }
 
+test('toggle gives the panel the keyboard once more when the page says it has none', async () => {
+  const { view } = setup({ 'a.md': '# A' });
+  const focused = () => state.executed.filter(([id]) => id === 'cheatsheets.panel.focus').length;
+  view.visible = false;
+  state.commands['cheatsheets.toggle']();
+  await new Promise(done => setImmediate(done));
+  assert.deepEqual([focused(), view.posted.at(-1)], [1, { command: 'checkFocus' }]);
+  view.visible = true;
+  view.send({ command: 'noFocus' });
+  assert.equal(focused(), 2);
+  // Hidden again in the meantime: it stays hidden.
+  view.visible = false;
+  view.send({ command: 'noFocus' });
+  assert.equal(focused(), 2);
+});
+
 test('search matches sheet text and file names, ignoring case', () => {
   const { view } = setup({ 'docker.md': 'Remove a Container', 'git.md': '`git stash`', 'zsh.html': '<p>container</p>' });
   assert.deepEqual(searchFor(view, 'CONTAINER').files, ['docker.md', 'zsh.html']);
@@ -204,10 +225,10 @@ test('regular expression characters in a search are plain text', () => {
 });
 
 test('search text, sheet text and file names are escaped', () => {
-  const { view } = setup({ '<i>x.md': '`<img src=x onerror=alert(1)>`' });
+  const { view } = setup({ [`${tag('i')}x.md`]: '`<img src=x onerror=alert(1)>`' });
   const { html } = searchFor(view, '<img');
   assert.match(html, /<mark>&lt;img<\/mark> src=x/);
-  assert.match(html, /&lt;i&gt;x/);
+  assert.match(html, onWindows ? /&amp;lt;i&amp;gt;x/ : /&lt;i&gt;x/);
   assert.doesNotMatch(html, /<img|<i>/);
   view.send({ command: 'search', query: '"><script>bad()</script>' });
   state.commands['cheatsheets.refresh']();
@@ -591,10 +612,10 @@ test('hidden folders and node_modules are left out, and so is anything too deep'
   assert.deepEqual(listedFiles(view), ['a.md', `${deep}/in.md`]);
 });
 
-test('group names are escaped', { skip: process.platform === 'win32' }, () => {
-  const { view } = setup({ '<b>"x/a.md': 'a' });
-  assert.match(view.webview.html, /data-dir="&lt;b&gt;&quot;x"/);
-  assert.doesNotMatch(view.webview.html, /<b>"x/);
+test('group names are escaped', () => {
+  const { view } = setup({ [`${tag('b')}'x/a.md`]: 'a' });
+  assert.match(view.webview.html, onWindows ? /data-dir="&amp;lt;b&amp;gt;&#39;x"/ : /data-dir="&lt;b&gt;&#39;x"/);
+  assert.doesNotMatch(view.webview.html.split('<script>')[0], onWindows ? /&lt;b&gt;'x/ : /<b>'x/);
 });
 
 test('a loop of linked folders is not followed', t => {

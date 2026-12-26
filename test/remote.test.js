@@ -121,7 +121,7 @@ test('changes on the remote machine update the panel', async () => {
   assert.strictEqual(view.webview.html, before, 'other files do not redraw it');
 });
 
-test('nothing outside a remote folder can be listed or opened, by name or by link', { skip: process.platform === 'win32' }, async () => {
+test('nothing outside a remote folder can be listed or opened, by name or by link', async () => {
   const { root, view } = await setup({ remote: { '/home/me/project/ok.md': '# ok', '/home/me/project/dir/in.md': '# in', '/home/me/secret.md': 'SECRET', '/home/me/private/p.md': 'SECRET' } });
   const project = path.join(root, '/home/me/project');
   fs.symlinkSync('../secret.md', path.join(project, 'leak.md'));

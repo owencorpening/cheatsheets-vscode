@@ -1,3 +1,4 @@
+const fs = require('fs');
 const os = require('os');
 const vscode = require('vscode');
 const { marked } = require('../media/marked.cjs');
@@ -13,6 +14,7 @@ const { displayName, newSheetName, shortName } = require('./names');
 let panel = null;
 
 const MAX_BACK = 50;
+const LOOK_AGAIN = 2000; // ms
 
 function activate(context) {
   const provider = new CheatsheetViewProvider(context.extensionUri, context.workspaceState);
@@ -60,7 +62,7 @@ function activate(context) {
       if (provider.isVisible()) {
         vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
       } else {
-        vscode.commands.executeCommand('cheatsheets.panel.focus');
+        provider.show();
       }
     })
   );
@@ -106,6 +108,7 @@ class CheatsheetViewProvider {
     // Answers from a remote folder can arrive late. Each kind of request has a number, and only the newest counts.
     this._turns = { follow: 0, load: 0, render: 0 };
     this._refreshTimer = null;
+    this._returnTimer = null;
     this._query = '';
     this._texts = new Map();
     this._reading = null;
@@ -116,6 +119,13 @@ class CheatsheetViewProvider {
     this._pendingFocus = null;
   }
 
+  // Show the panel, with the keyboard in it. Now and then VS Code shows a hidden panel without giving it the keyboard,
+  // so the page is asked to say so, and then it's given once more.
+  async show() {
+    await vscode.commands.executeCommand('cheatsheets.panel.focus');
+    if (this._view) this._view.webview.postMessage({ command: 'checkFocus' });
+  }
+
   isVisible() {
     return !!(this._view && this._view.visible);
   }
@@ -124,6 +134,7 @@ class CheatsheetViewProvider {
     if (this._watcher) this._watcher.dispose();
     clearTimeout(this._refreshTimer);
     clearTimeout(this._imageTimer);
+    this._awaitFolder(null);
   }
 
   // Watch the cheatsheets folder so added, renamed, or edited files show up without a manual Refresh.
@@ -163,6 +174,30 @@ class CheatsheetViewProvider {
     this._watcher.onDidChange(uri => { images(uri); if (!uri || isSheet(uri.path)) later(uri); });
   }
 
+  // A folder that isn't there, because it was removed or its drive isn't connected, may come back. VS Code can't
+  // always report that: on Windows its watcher stops with an error when the folder goes. So look now and then, until
+  // there are sheets and they stay the same.
+  _awaitFolder(store, found = '') {
+    clearTimeout(this._returnTimer);
+    this._returnTimer = null;
+    if (!store) return;
+    const timer = this._returnTimer = setTimeout(() => {
+      // Not the direct way to ask: a network drive can take long to answer, and VS Code would wait too.
+      fs.access(store.folder, missing => {
+        if (timer !== this._returnTimer || store !== this._getStore()) return;
+        const files = missing ? '' : store.list().join('\n');
+        if (files && files === found) return this._awaitFolder(null);
+        this._awaitFolder(store, files);
+        if (files === found) return;
+        // A new watcher, as the old one may have stopped.
+        this._watchedKey = null;
+        this.refresh();
+      });
+    }, LOOK_AGAIN);
+    // Not a reason for the program to keep running.
+    timer.unref();
+  }
+
   resolveWebviewView(webviewView) {
     this._view = webviewView;
     // The page gets no files by address, not even the open project's. Images are read here and sent to it.
@@ -186,6 +221,7 @@ class CheatsheetViewProvider {
         webviewView.webview.postMessage({ command: this._pendingFocus });
         this._pendingFocus = null;
       }
+      if (msg.command === 'noFocus' && this.isVisible()) vscode.commands.executeCommand('cheatsheets.panel.focus');
       if (msg.command === 'copyCode') this._copyCode(String(msg.text));
       if (msg.command === 'insertCode') this._insertCode(String(msg.text));
       if (msg.command === 'sendCode') this._sendCode(String(msg.text));
@@ -342,8 +378,12 @@ class CheatsheetViewProvider {
     const to = resolve(this._active, href);
     if (!to) return this._notify(`That link leads outside your cheatsheets folder: ${href}`);
     if (!isSheet(to.file)) return this._notify(`Only .md and .html sheets open here, not ${to.file}`);
-    if (to.file === this._active) return this._view.webview.postMessage({ command: 'goTo', fragment: to.fragment });
-    return this._load(to.file, to.fragment, `There is no sheet called ${to.file}`);
+    const turn = ++this._turns.load;
+    return when(this._listedAs(to.file), file => {
+      if (turn !== this._turns.load) return;
+      if (file === this._active) return this._view.webview.postMessage({ command: 'goTo', fragment: to.fragment });
+      return this._load(file, to.fragment, `There is no sheet called ${to.file}`);
+    });
   }
 
   // A web link in an HTML sheet. VS Code opens those in Markdown sheets by itself, but doesn't see these.
@@ -410,11 +450,14 @@ class CheatsheetViewProvider {
       const map = vscode.workspace.getConfiguration('cheatsheets').get('sheetMap', {});
       // A sheet open for editing matches itself, not the sheet about Markdown or HTML.
       const own = document.uri && store.nameOf(document.uri);
-      const file = files.includes(own) ? own : sheetFor(files, document.languageId, map,
-        pattern => vscode.languages.match({ pattern }, document) > 0);
-      if (!file || file === this._active) return;
-      this._setActive(file);
-      if (this._view && show) return this._renderFile(file);
+      return when(!own || files.includes(own) ? own : store.sameAs(files, own), sheet => {
+        if (turn !== this._turns.follow || loads !== this._turns.load || this._pinned) return;
+        const file = files.includes(sheet) ? sheet : sheetFor(files, document.languageId, map,
+          pattern => vscode.languages.match({ pattern }, document) > 0);
+        if (!file || file === this._active) return;
+        this._setActive(file);
+        if (this._view && show) return this._renderFile(file);
+      });
     });
   }
 
@@ -509,6 +552,15 @@ class CheatsheetViewProvider {
     return when(listed, ok => ok && store.isInside(file));
   }
 
+  // The name in the list of the sheet that a link calls `file`. Windows and macOS don't mind other capitals, so a link
+  // to Git.md opens git.md there, as it does in other programs. If nothing in the list is that file, the name as it is.
+  _listedAs(file) {
+    const store = this._getStore();
+    if (!store || file === this._active) return file;
+    return when(this._getFiles(store), files => (files.includes(file) ? file
+      : when(this._getFiles(store, true), fresh => (fresh.includes(file) ? file : when(store.sameAs(fresh, file), same => same || file)))));
+  }
+
   // Remember a closed group, also after VS Code restarts.
   _setCollapsed(dir, collapsed) {
     if (collapsed) this._collapsed.add(dir);
@@ -520,6 +572,7 @@ class CheatsheetViewProvider {
     const turn = ++this._turns.render;
     const store = this._getStore();
     this._watch(store);
+    if (!this._returnTimer && store instanceof LocalStore && !store.exists('')) this._awaitFolder(store);
     return when(store ? this._getFiles(store, true) : [], files => {
       if (turn !== this._turns.render) return;
       // Keep the open cheatsheet across refreshes; fall back to the first file.
@@ -1649,6 +1702,7 @@ ${HIGHLIGHT_CSS}
     if (msg.command === 'results') showResults(msg);
     if (msg.command === 'focusSearch' && search) { search.focus(); search.select(); keepFocus(search); }
     if (msg.command === 'openFind') { focusFind(); keepFocus(byId('find-input')); }
+    if (msg.command === 'checkFocus') setTimeout(() => { if (!document.hasFocus()) vscode.postMessage({ command: 'noFocus' }); }, 200);
     if (msg.command === 'notice') showNotice(msg.text);
     if (msg.command === 'pinned') showPin(msg.pinned);
     if (msg.command === 'goTo') goTo(msg.fragment);

@@ -10,6 +10,10 @@
 - Easier to read: search matches, sheet names in the list, quotes, the search box's hint and comments in light themes have more contrast.
 - An image that can't be shown says why in its place, not only when you point at it.
 - Fixed: after **Cheatsheets: Find in Open Sheet** or **Cheatsheets: Search All Sheets**, the cursor was sometimes not in the box, so typing did nothing.
+- Fixed on Windows and macOS: a link to `Git.md` didn't open `git.md`, though both systems take them for one file. A sheet open for editing under such a name is recognised too.
+- Fixed: a cheatsheets folder that is removed, or on a drive that isn't connected, is shown again by itself when it's back. On Windows the panel stayed empty until Refresh.
+- Fixed: once in a while, showing the panel with its shortcut left the keyboard outside it.
+- Fixed on Windows: **New Sheet** could make its file outside your cheatsheets folder, if a broken link in it had that name.
 
 ## 0.3.0 (2026-12-25)
 

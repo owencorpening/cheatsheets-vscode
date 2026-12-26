@@ -10,7 +10,6 @@ const { MAX_IMAGE, findTarget, imageType, isRelative, resolve } = require('../sr
 
 const PNG = Buffer.from('89504e470d0a1a0a00ff', 'hex');
 const URL_OF_PNG = `data:image/png;base64,${PNG.toString('base64')}`;
-const onWindows = process.platform === 'win32';
 
 function write(root, files) {
   for (const [name, body] of Object.entries(files)) {
@@ -103,7 +102,7 @@ for (const remote of [false, true]) {
     }
   });
 
-  test(`no image outside the folder is read, by name or by link, with sheets ${where}`, { skip: onWindows }, async () => {
+  test(`no image outside the folder is read, by name or by link, with sheets ${where}`, async () => {
     const { root, dir, image } = await setup({ 'a.md': '# A', 'work/b.md': '# B', 'img/k.png': PNG }, { remote });
     fs.symlinkSync(path.join(root, 'secret.png'), path.join(dir, 'link.png'));
     fs.symlinkSync(root, path.join(dir, 'up'));
@@ -143,6 +142,13 @@ for (const remote of [false, true]) {
     assert.ok(view.webview.html);
   });
 }
+
+test('on a remote machine that takes Git.md and git.md for one file, a link to either opens it', async () => {
+  const { root, link, shown } = await setup({ '0.md': '# A', 'Git.md': '# Git' }, { remote: true });
+  const oneFile = fs.existsSync(path.join(root, 'sheets', 'git.md'));
+  const answer = await link('git.md');
+  assert.deepStrictEqual([answer.command, shown()], oneFile ? ['content', 'Git.md'] : ['notice', '0.md']);
+});
 
 test('the page itself is given no files by address', async () => {
   const { view } = await setup({ 'a.md': '# A' });

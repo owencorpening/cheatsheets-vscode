@@ -1,6 +1,6 @@
 // A real VS Code window with this extension, for panel.test.js. It gets its own profile, extensions folder, home
 // folder and sheets, all in one temporary folder, so it never touches yours. On Linux it needs no screen.
-const { spawn, execFileSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const net = require('net');
 const os = require('os');
@@ -9,6 +9,7 @@ const { downloadAndUnzipVSCode } = require('@vscode/test-electron');
 const { chromium } = require('playwright-core');
 
 const EXTENSION = path.resolve(__dirname, '../..');
+const onWindows = process.platform === 'win32';
 // The oldest VS Code the extension supports. VSCODE_VERSION=stable runs the newest.
 const VERSION = process.env.VSCODE_VERSION || require('../../package.json').engines.vscode.replace('^', '');
 
@@ -59,9 +60,11 @@ async function openWindow(sheets) {
   const code = await downloadAndUnzipVSCode({ version: VERSION, cachePath: path.join(__dirname, '.vscode-test') });
 
   // A short path: VS Code makes a socket in its profile, and a socket's path can't be long.
-  const root = fs.mkdtempSync(path.join(fs.existsSync('/tmp') ? '/tmp' : os.tmpdir(), 'cheats-'));
+  const root = fs.mkdtempSync(path.join(!onWindows && fs.existsSync('/tmp') ? '/tmp' : fs.realpathSync.native(os.tmpdir()), 'cheats-'));
   const at = name => path.join(root, name);
-  const folder = at('sheets');
+  // Spaces and an accent, as in many people's folders. On GitHub's Windows machine it is on another drive too.
+  const home = onWindows && process.env.RUNNER_TEMP ? fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'cheats-')) : root;
+  const folder = path.join(home, 'My shéets');
   for (const [file, text] of Object.entries(sheets)) {
     fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
     fs.writeFileSync(path.join(folder, file), text);
@@ -81,12 +84,14 @@ async function openWindow(sheets) {
 
   // Without what a VS Code terminal sets, which would make this one start as plain Node or join that window.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(VSCODE_|ELECTRON_|XDG_)/.test(name)));
-  env.HOME = at('home');
+  env.HOME = env.USERPROFILE = at('home');
   const port = await freePort();
   const child = spawn(code, [
     '--user-data-dir', at('user'), '--extensions-dir', at('extensions'), `--extensionDevelopmentPath=${EXTENSION}`,
     `--remote-debugging-port=${port}`, '--disable-gpu', '--no-sandbox', '--skip-welcome', '--skip-release-notes', '--new-window',
-    ...(process.platform === 'linux' ? ['--ozone-platform=headless'] : []), at('project')
+    ...(process.platform === 'linux' ? ['--ozone-platform=headless'] : []),
+    // The temporary home folder has no keychain. macOS would ask about that in front of the window, and all would wait.
+    ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), at('project')
   ], { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { log += data; });
@@ -108,28 +113,30 @@ async function openWindow(sheets) {
     kill();
     // Everything VS Code started has this folder in its command line.
     const left = () => {
-      try {
-        return execFileSync('pgrep', ['-f', root], { encoding: 'utf8' }).trim();
-      } catch {
-        return '';
-      }
+      const [program, ...args] = onWindows
+        ? ['powershell', '-NoProfile', '-Command', `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*${path.basename(root)}*' } | ForEach-Object { $_.ProcessId }`]
+        : ['pgrep', '-f', root];
+      const { error, stdout } = spawnSync(program, args, { encoding: 'utf8' });
+      if (error) throw error;
+      return stdout.trim();
     };
     try {
-      await until('every process of the test window has ended', () => !left(), 10000);
+      await until('every process of the test window has ended', () => !left(), 20000);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      for (const dir of new Set([root, home])) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
   };
   // The whole group: VS Code is many processes.
   function kill() {
+    if (onWindows) return void spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)]);
     try { process.kill(-child.pid, 'SIGKILL'); } catch { /* it has ended */ }
   }
   // Also when the run is stopped halfway.
   function stop() {
     kill();
     // VS Code's processes take a moment to end, and may still write here until then.
-    for (let i = 0; i < 20 && fs.existsSync(root); i++) {
-      try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* again */ }
+    for (let i = 0; i < 20 && (fs.existsSync(root) || fs.existsSync(home)); i++) {
+      try { for (const dir of new Set([root, home])) fs.rmSync(dir, { recursive: true, force: true }); } catch { /* again */ }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
     }
   }
@@ -145,7 +152,7 @@ async function openWindow(sheets) {
     await page.waitForSelector('.monaco-workbench .statusbar', { timeout: 60000 });
     // Without a screen, VS Code makes a tiny window with no room for a sheet.
     await page.setViewportSize({ width: 1400, height: 900 });
-    return { report, page, folder, close, ...actions(page) };
+    return { report, page, folder, settings: at('user/User/settings.json'), close, ...actions(page) };
   } catch (e) {
     const story = report();
     await close().catch(() => {});

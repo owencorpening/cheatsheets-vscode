@@ -84,8 +84,7 @@ const check = (name, run) => test(name, { timeout: 120000 }, run);
 const press = async (...keys) => { for (const key of keys) await win.page.keyboard.press(key); };
 
 function setting(values) {
-  const file = path.join(win.folder, '../user/User/settings.json');
-  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), ...values }));
+  fs.writeFileSync(win.settings, JSON.stringify({ ...JSON.parse(fs.readFileSync(win.settings, 'utf8')), ...values }));
 }
 
 // Where the keyboard is: a short name for the element, also inside an HTML sheet.
@@ -458,10 +457,15 @@ check('in a narrow panel and at 200% zoom, the list goes above the sheet and not
   await win.widen(300);
   await win.until('they are side by side again', async () => !(await layout()).above);
   setting({ 'window.zoomLevel': 3.8 });
-  const zoomed = await win.until('the zoom is 200%', async () => { const now = await layout(); return now.above && now; });
+  await win.until('the zoom is 200%', () => win.page.evaluate(() => innerWidth < 710));
+  // On Linux VS Code makes the panel narrower by itself then. On a Mac it can stay wide enough for both.
+  await win.until('the panel has its new width', async () => { const { width } = await layout(); await new Promise(done => setTimeout(done, 1000)); return width === (await layout()).width; });
+  const settled = await layout();
+  if (settled.width >= 340) await win.widen(300 - settled.width);
+  const zoomed = await win.until('the list is above the sheet', async () => { const now = await layout(); return now.above && now; });
   if (process.env.SHOTS) await win.page.screenshot({ path: path.join(process.env.SHOTS, 'zoom.png') });
   assert.deepEqual([zoomed.sheet, zoomed.tall, zoomed.wide], [zoomed.width, true, false]);
-  await (await win.panel()).locator('#files .active').focus();
+  await inList('a.md');
   await press('End');
   await win.until('the keyboard is at the end of the list', async () => (await where()).startsWith('work/z'));
   await visible();

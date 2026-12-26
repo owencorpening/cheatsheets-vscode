@@ -12,6 +12,7 @@ const filler = count => Array.from({ length: count }, (_, i) => `<p>Line ${i}</p
 const SHEETS = {
   'commands.md': '# Commands\n\nUse **grep** to look, and grep again.\n\n| Key | Does |\n|---|---|\n| `q` | quits |\n\n```bash\nls -la\n```\n',
   'git-cyberpunk.html': example,
+  'crlf.md': '# Windows lines\r\n\r\n| Key | Does |\r\n|---|---|\r\n| `q` | quits |\r\n\r\n```bash\r\nls -la\r\ncd ..\r\n```\r\n\r\n[pods](k8s\\pods.md)\r\n',
   'k8s/pods.md': '# Pods\n\nA zebrafish lives here.\n',
   // For the part of find that scrolls: a match in a box that scrolls both ways, and one that a box cuts off.
   'boxes.html': `<!DOCTYPE html><title>Boxes</title><p>&lt;branch&gt; needle one</p>${filler(80)}
@@ -68,7 +69,7 @@ const listed = () => win.inPanel('the list', () => [...document.querySelectorAll
 
 check('it starts, and the panel lists the sheets with the first one open', async () => {
   await shows('boxes.html', '<branch> needle one');
-  assert.deepEqual(await listed(), ['boxes.html', 'commands.md', 'git-cyberpunk.html', 'k8s/pods.md']);
+  assert.deepEqual(await listed(), ['boxes.html', 'commands.md', 'crlf.md', 'git-cyberpunk.html', 'k8s/pods.md']);
 });
 
 check('a Markdown sheet opens, with its table and its code buttons', async () => {
@@ -241,4 +242,24 @@ check('a sheet that is changed, added or deleted on disk shows up without Refres
   await win.until('the new sheet is listed', async () => (await listed()).includes('k8s/added.md'));
   fs.rmSync(onDisk('k8s/added.md'));
   await win.until('the deleted sheet is gone', async () => !(await listed()).includes('k8s/added.md'));
+});
+
+check('a sheet with Windows line endings has its table and code, and its backslash link opens', async () => {
+  await open('crlf.md', 'Windows lines');
+  const found = await win.inPanel('the sheet', () => ({
+    cell: document.querySelector('#content td code').textContent, code: document.querySelector('#content pre code').textContent
+  }));
+  assert.deepEqual(found, { cell: 'q', code: 'ls -la\ncd ..\n' });
+  await win.click('#content a');
+  await shows('k8s/pods.md', 'lives here');
+});
+
+// Last: it takes the sheets away.
+check('the folder is removed while it is open, and comes back', async () => {
+  await open('commands.md', 'Commands');
+  fs.rmSync(win.folder, { recursive: true, maxRetries: 10, retryDelay: 200 });
+  await win.inPanel('the panel says there are no sheets', () => document.body.innerText.includes('No .md or .html files found in'));
+  fs.mkdirSync(win.folder);
+  fs.writeFileSync(onDisk('again.md'), '# Here again\n');
+  await shows('again.md', 'Here again');
 });

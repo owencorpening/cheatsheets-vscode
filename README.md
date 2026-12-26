@@ -70,7 +70,7 @@ In a narrow panel, the buttons at the top are in its **…** menu.
 - Only images inside your cheatsheets folder are shown. `../` can't lead out of it, and neither can a linked (symlinked) file or folder. An image that can't be shown has a dashed outline and says why.
 - Images from the web (`https://...`) load from the web each time the sheet opens, as they always have. That needs a connection, and the site can see the request.
 
-**Links** to another sheet, such as `[Git](git.md)` or `[Pods](work/k8s.md#pods--services)`, open it in the panel. The part after `#` is a heading's name in lower case with dashes for spaces, as on GitHub. `[Down](#last-part)` scrolls within the sheet. Web links open in your browser.
+**Links** to another sheet, such as `[Git](git.md)` or `[Pods](work/k8s.md#pods--services)`, open it in the panel. Backslashes work too, and on Windows and macOS so do other capitals than the file's; on Linux `Git.md` and `git.md` are two files. The part after `#` is a heading's name in lower case with dashes for spaces, as on GitHub. `[Down](#last-part)` scrolls within the sheet. Web links open in your browser.
 
 **Back** returns to the sheet you had open before, at the place you left it.
 
@@ -213,7 +213,9 @@ npx @vscode/vsce package # builds cheatsheets-<version>.vsix
 code --install-extension cheatsheets-0.2.0.vsix
 ```
 
-`npm run test:vscode` downloads the oldest VS Code the extension supports, about 150 MB, once. It uses a temporary profile and temporary sheets, never yours, and closes what it opened. On Linux no window appears; on a Mac one does. To use the newest VS Code, put `VSCODE_VERSION=stable` in front. A failed check leaves a picture of the window in `test/vscode/failures`.
+`npm run test:vscode` downloads the oldest VS Code the extension supports, about 150 MB, once. It uses a temporary profile and temporary sheets, never yours, and closes what it opened. On Linux no window appears; on Windows and a Mac one does. To use the newest VS Code, put `VSCODE_VERSION=stable` in front. A failed check leaves a picture of the window in `test/vscode/failures`.
+
+**What is tested where.** Every pull request runs both sets on GitHub's Linux, Windows and macOS (Apple silicon) machines, with the oldest VS Code the extension supports. That includes paths with spaces and accents, sheets with Windows line endings, links with backslashes or other capitals, a folder that is removed and comes back, and, on Windows only, a folder on another drive. Not tested: Macs with Intel processors, network drives, and the newest VS Code on each pull request. For remote windows, see [above](#remote-windows-ssh-wsl-and-containers).
 
 ## Releasing
 
