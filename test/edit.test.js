@@ -168,7 +168,7 @@ test('bad names are refused, and nothing is written', async () => {
   assert.deepStrictEqual(state.opened, []);
 });
 
-test('links cannot lead a new sheet out of the folder', { skip: process.platform === 'win32' }, async () => {
+test('links cannot lead a new sheet out of the folder', async () => {
   const { dir, view } = await setup({ 'work/a.md': '# A' });
   const away = temp();
   assert.strictEqual(active(view), 'work/a.md');

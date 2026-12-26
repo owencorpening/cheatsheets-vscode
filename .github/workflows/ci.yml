@@ -30,29 +30,40 @@ jobs:
           name: cheatsheets-vsix
           path: cheatsheets.vsix
 
-  # The same tests on the other systems VS Code runs on.
-  test-elsewhere:
-    name: Test on ${{ matrix.os }}
+  # The same tests on the other systems VS Code runs on: with plain Node, and in a real VS Code. One job for both,
+  # as GitHub has few Mac machines to give at a time.
+  other-systems:
+    name: Test on ${{ matrix.system }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+        system: [Windows, macOS]
+    runs-on: ${{ matrix.system }}-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm test
+      - uses: actions/cache@v6
+        if: ${{ !cancelled() }}
+        with:
+          path: test/vscode/.vscode-test
+          key: vscode-test-${{ runner.os }}-${{ hashFiles('package.json') }}
+      - run: npm run test:vscode
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: vscode-test-failures-${{ matrix.system }}
+          path: test/vscode/failures
+          if-no-files-found: ignore
 
   vscode:
-    name: Panel in a real VS Code (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    name: Panel in a real VS Code
+    # On its own, as Linux runs VS Code without a screen.
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -68,7 +79,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: vscode-test-failures-${{ matrix.os }}
+          name: vscode-test-failures
           path: test/vscode/failures
           if-no-files-found: ignore
 
