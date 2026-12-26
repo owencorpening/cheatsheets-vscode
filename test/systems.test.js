@@ -34,7 +34,7 @@ function open(files, { under = os.tmpdir(), name = 'sheets', config = {} } = {})
 const listed = view => [...view.webview.html.matchAll(/<button class="file-item[^"]*" data-file="([^"]*)"/g)].map(m => m[1]);
 const shown = () => state.provider._active;
 const until = async (check, what) => {
-  for (let i = 0; i < 400; i++) { if (check()) return; await new Promise(done => setTimeout(done, 5)); }
+  for (let i = 0; i < 1200; i++) { if (check()) return; await new Promise(done => setTimeout(done, 5)); }
   assert.fail(`never happened: ${what}`);
 };
 // VS Code's own way to write a path on Windows: the drive in small letters.
@@ -100,6 +100,11 @@ for (const [what, file, other] of [['capitals', 'Git Notes.md', 'git notes.md'],
       view.send({ command: 'load', file: 'a.md' });
       state.provider.follow(asEditor(path.join(dir, other)));
       assert.strictEqual(shown(), file);
+      if (what === 'capitals') {
+        view.send({ command: 'load', file: 'a.md' });
+        state.provider.follow(asEditor(path.join(path.dirname(dir), 'SHEETS', file)));
+        assert.strictEqual(shown(), file, 'the folder itself in other capitals');
+      }
       state.typed = other.replace('.md', '');
       await state.commands['cheatsheets.new']();
       assert.match(state.errors[0], /already/);
@@ -125,6 +130,11 @@ test('a folder that is removed while it is open, and comes back', async () => {
   assert.deepStrictEqual(state.opened, []);
   fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir, 'a.md'), '# Back');
-  state.watchers.at(-1).onDidCreate.fire(asEditor(path.join(dir, 'a.md')).document.uri);
+  // Nothing reports it: on Windows, VS Code's watcher stops when the folder goes.
+  const watchers = state.watchers.length;
   await until(() => view.webview.html.includes('<h1>Back</h1>'), 'the sheet is back');
+  assert.strictEqual(state.watchers.length, watchers + 1);
+  assert.strictEqual(state.watchers.at(-2).disposed, true);
+  state.commands['cheatsheets.refresh']();
+  await until(() => state.provider._returnTimer === null, 'it stops looking');
 });

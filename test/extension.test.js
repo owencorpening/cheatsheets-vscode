@@ -67,7 +67,8 @@ test('renders markdown tables', () => {
 test('escapes file names and folder paths in the panel HTML', () => {
   const { view } = setup({ [`${tag('b')}x.md`]: '# hi' });
   assert.match(view.webview.html, onWindows ? /&amp;lt;b&amp;gt;x/ : /&lt;b&gt;x/);
-  assert.doesNotMatch(view.webview.html, onWindows ? /&lt;b&gt;x/ : /<b>x/);
+  // Without the page's script, which has the name as a JavaScript string.
+  assert.doesNotMatch(view.webview.html.split('<script>')[0], onWindows ? /&lt;b&gt;x/ : /<b>x/);
 });
 
 test('loads a clicked file and keeps it open after a refresh', () => {
@@ -598,7 +599,7 @@ test('hidden folders and node_modules are left out, and so is anything too deep'
 test('group names are escaped', () => {
   const { view } = setup({ [`${tag('b')}'x/a.md`]: 'a' });
   assert.match(view.webview.html, onWindows ? /data-dir="&amp;lt;b&amp;gt;&#39;x"/ : /data-dir="&lt;b&gt;&#39;x"/);
-  assert.doesNotMatch(view.webview.html, onWindows ? /&lt;b&gt;'x/ : /<b>'x/);
+  assert.doesNotMatch(view.webview.html.split('<script>')[0], onWindows ? /&lt;b&gt;'x/ : /<b>'x/);
 });
 
 test('a loop of linked folders is not followed', t => {

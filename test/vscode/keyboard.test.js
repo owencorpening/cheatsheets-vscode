@@ -84,8 +84,7 @@ const check = (name, run) => test(name, { timeout: 120000 }, run);
 const press = async (...keys) => { for (const key of keys) await win.page.keyboard.press(key); };
 
 function setting(values) {
-  const file = path.join(win.folder, '../user/User/settings.json');
-  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), ...values }));
+  fs.writeFileSync(win.settings, JSON.stringify({ ...JSON.parse(fs.readFileSync(win.settings, 'utf8')), ...values }));
 }
 
 // Where the keyboard is: a short name for the element, also inside an HTML sheet.

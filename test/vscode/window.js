@@ -150,7 +150,7 @@ async function openWindow(sheets) {
     await page.waitForSelector('.monaco-workbench .statusbar', { timeout: 60000 });
     // Without a screen, VS Code makes a tiny window with no room for a sheet.
     await page.setViewportSize({ width: 1400, height: 900 });
-    return { report, page, folder, close, ...actions(page) };
+    return { report, page, folder, settings: at('user/User/settings.json'), close, ...actions(page) };
   } catch (e) {
     const story = report();
     await close().catch(() => {});

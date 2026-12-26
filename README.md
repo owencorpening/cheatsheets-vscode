@@ -213,7 +213,7 @@ npx @vscode/vsce package # builds cheatsheets-<version>.vsix
 code --install-extension cheatsheets-0.2.0.vsix
 ```
 
-`npm run test:vscode` downloads the oldest VS Code the extension supports, about 150 MB, once. It uses a temporary profile and temporary sheets, never yours, and closes what it opened. On Linux no window appears; on a Mac one does. To use the newest VS Code, put `VSCODE_VERSION=stable` in front. A failed check leaves a picture of the window in `test/vscode/failures`.
+`npm run test:vscode` downloads the oldest VS Code the extension supports, about 150 MB, once. It uses a temporary profile and temporary sheets, never yours, and closes what it opened. On Linux no window appears; on Windows and a Mac one does. To use the newest VS Code, put `VSCODE_VERSION=stable` in front. A failed check leaves a picture of the window in `test/vscode/failures`.
 
 ## Releasing
 
