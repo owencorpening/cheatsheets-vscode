@@ -91,17 +91,17 @@ test('a sheet with Windows line endings looks the same as one without', async ()
 // Windows and macOS usually take Git.md and git.md for one file, and macOS also the two ways to write é.
 for (const [what, file, other] of [['capitals', 'Git Notes.md', 'git notes.md'], ['accents', 'caf\u00e9.md', 'cafe\u0301.md']]) {
   test(`a name that differs only by ${what} opens the same sheet where the system sees one file`, async () => {
-    const { dir, view, link } = open({ 'a.md': '# A', [file]: '# It', 'markdown.md': '# M' }, { config: { followEditor: true } });
+    const { dir, view, link } = open({ '0.md': '# A', [file]: '# It', 'markdown.md': '# M' }, { config: { followEditor: true } });
     const oneFile = fs.existsSync(path.join(dir, other));
     const answer = link(encodeURIComponent(other));
     if (oneFile) {
       assert.deepStrictEqual([answer.command, answer.file, shown()], ['content', file, file]);
       assert.deepStrictEqual(link(`${encodeURIComponent(other)}#it`), { command: 'goTo', fragment: 'it' });
-      view.send({ command: 'load', file: 'a.md' });
+      view.send({ command: 'load', file: '0.md' });
       state.provider.follow(asEditor(path.join(dir, other)));
       assert.strictEqual(shown(), file);
       if (what === 'capitals') {
-        view.send({ command: 'load', file: 'a.md' });
+        view.send({ command: 'load', file: '0.md' });
         state.provider.follow(asEditor(path.join(path.dirname(dir), 'SHEETS', file)));
         assert.strictEqual(shown(), file, 'the folder itself in other capitals');
       }

@@ -144,10 +144,10 @@ for (const remote of [false, true]) {
 }
 
 test('on a remote machine that takes Git.md and git.md for one file, a link to either opens it', async () => {
-  const { root, link, shown } = await setup({ 'a.md': '# A', 'Git.md': '# Git' }, { remote: true });
+  const { root, link, shown } = await setup({ '0.md': '# A', 'Git.md': '# Git' }, { remote: true });
   const oneFile = fs.existsSync(path.join(root, 'sheets', 'git.md'));
   const answer = await link('git.md');
-  assert.deepStrictEqual([answer.command, shown()], oneFile ? ['content', 'Git.md'] : ['notice', 'a.md']);
+  assert.deepStrictEqual([answer.command, shown()], oneFile ? ['content', 'Git.md'] : ['notice', '0.md']);
 });
 
 test('the page itself is given no files by address', async () => {
