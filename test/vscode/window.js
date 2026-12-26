@@ -89,7 +89,9 @@ async function openWindow(sheets) {
   const child = spawn(code, [
     '--user-data-dir', at('user'), '--extensions-dir', at('extensions'), `--extensionDevelopmentPath=${EXTENSION}`,
     `--remote-debugging-port=${port}`, '--disable-gpu', '--no-sandbox', '--skip-welcome', '--skip-release-notes', '--new-window',
-    ...(process.platform === 'linux' ? ['--ozone-platform=headless'] : []), at('project')
+    ...(process.platform === 'linux' ? ['--ozone-platform=headless'] : []),
+    // The temporary home folder has no keychain. macOS would ask about that in front of the window, and all would wait.
+    ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), at('project')
   ], { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { log += data; });

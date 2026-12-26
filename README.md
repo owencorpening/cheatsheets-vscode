@@ -70,7 +70,7 @@ In a narrow panel, the buttons at the top are in its **…** menu.
 - Only images inside your cheatsheets folder are shown. `../` can't lead out of it, and neither can a linked (symlinked) file or folder. An image that can't be shown has a dashed outline and says why.
 - Images from the web (`https://...`) load from the web each time the sheet opens, as they always have. That needs a connection, and the site can see the request.
 
-**Links** to another sheet, such as `[Git](git.md)` or `[Pods](work/k8s.md#pods--services)`, open it in the panel. The part after `#` is a heading's name in lower case with dashes for spaces, as on GitHub. `[Down](#last-part)` scrolls within the sheet. Web links open in your browser.
+**Links** to another sheet, such as `[Git](git.md)` or `[Pods](work/k8s.md#pods--services)`, open it in the panel. Backslashes work too, and on Windows and macOS so do other capitals than the file's; on Linux `Git.md` and `git.md` are two files. The part after `#` is a heading's name in lower case with dashes for spaces, as on GitHub. `[Down](#last-part)` scrolls within the sheet. Web links open in your browser.
 
 **Back** returns to the sheet you had open before, at the place you left it.
 
