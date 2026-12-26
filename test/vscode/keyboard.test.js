@@ -214,6 +214,25 @@ check('a link takes the keyboard along: to a heading, to an HTML sheet, and back
   await at('content');
 });
 
+// A person lets go of Alt after the sheet is drawn. Alt alone takes the keyboard to VS Code's menu bar.
+check('Back keeps the keyboard, however long its keys are held', async () => {
+  const [hold, key] = mac ? ['Control', 'Minus'] : ['Alt', 'ArrowLeft'];
+  for (const sheet of ['b.html', 'work/git.md']) {
+    await inList('a.md');
+    await inList(sheet);
+    await press('Tab');
+    await at(sheet === 'b.html' ? 'frame one' : 'content');
+    await win.page.keyboard.down(hold);
+    await press(key);
+    await opened('a.md');
+    await at('content');
+    await win.page.keyboard.up(hold);
+    // VS Code moves the keyboard a moment after the key goes up.
+    await new Promise(done => setTimeout(done, 500));
+    assert.equal(await where(), 'content', `after Back from ${sheet}, the keyboard is in the sheet`);
+  }
+});
+
 check('an HTML sheet does not hold the keyboard, even one that keeps Tab to itself', async () => {
   await inList('b.html');
   await press('Tab');

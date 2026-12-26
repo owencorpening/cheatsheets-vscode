@@ -13,6 +13,7 @@
 - Fixed on Windows and macOS: a link to `Git.md` didn't open `git.md`, though both systems take them for one file. A sheet open for editing under such a name is recognised too.
 - Fixed: a cheatsheets folder that is removed, or on a drive that isn't connected, is shown again by itself when it's back. On Windows the panel stayed empty until Refresh.
 - Fixed: once in a while, showing the panel with its shortcut left the keyboard outside it.
+- Fixed on Windows and Linux: `Alt+Left` in an HTML sheet went back, but then left the keyboard on VS Code's menu bar.
 - Fixed on Windows: **New Sheet** could make its file outside your cheatsheets folder, if a broken link in it had that name.
 - Remote windows are now tested in a dev container too, with a real VS Code. The README lists what has been tried and what hasn't.
 

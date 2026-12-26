@@ -1513,9 +1513,11 @@ ${HIGHLIGHT_CSS}
 
   // VS Code hears keys in the panel's own page, not in a frame inside it. Without this, F1, F6 and every other
   // shortcut would do nothing in an HTML sheet, and one that uses Tab itself could not be left by keyboard.
+  // Keys going up count too. Alt pressed and let go with nothing between moves the keyboard to VS Code's menu bar on
+  // Windows and Linux, so it must hear that Alt+Left had another key.
   function passOn(e) {
     const { key, code, keyCode, location, repeat, ctrlKey, shiftKey, altKey, metaKey } = e;
-    const copy = new KeyboardEvent('keydown', { key, code, keyCode, location, repeat, ctrlKey, shiftKey, altKey, metaKey, cancelable: true });
+    const copy = new KeyboardEvent(e.type, { key, code, keyCode, location, repeat, ctrlKey, shiftKey, altKey, metaKey, cancelable: true });
     if (!window.dispatchEvent(copy)) e.preventDefault();
   }
 
@@ -1552,6 +1554,7 @@ ${HIGHLIGHT_CSS}
         if (!e.defaultPrevented) findKeys(e);
         if (!e.defaultPrevented && e.isTrusted) passOn(e);
       });
+      page.addEventListener('keyup', e => { if (e.isTrusted) passOn(e); });
       showFrameFocus(box);
       ['wheel', 'mousedown', 'keydown', 'touchstart'].forEach(type => page.addEventListener(type, stopPlacing, { capture: true, passive: true }));
       ready();
