@@ -226,6 +226,8 @@ bin/release 0.3.0 --dry-run   # try it: nothing is committed, pushed or merged
 bin/release 0.3.0
 ```
 
+`npm run test:release` tests that script and the private names check in temporary clones. It can't reach GitHub or the stores.
+
 It refuses to start with uncommitted changes, off `master`, or if the version is already tagged. Then it bumps `package.json`, dates the changelog entry, runs the tests, builds the `.vsix` into `dist/`, checks what's inside, and merges the bump through a pull request. It works in a temporary copy, so if anything fails, your checkout is as it was. If it stops after the pull request is open, run it again and it carries on.
 
 It never publishes. It ends with a numbered list of the steps that are yours. The first is pushing the tag, and **that publishes at once** to the Visual Studio Marketplace and Open VSX.

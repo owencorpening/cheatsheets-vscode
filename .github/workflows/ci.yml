@@ -19,6 +19,8 @@ jobs:
           node-version: 24
       # The tests need no install: plain Node and a small VS Code stand-in.
       - run: npm test
+      # bin/release and the private names check, with stand-ins for GitHub and the stores.
+      - run: npm run test:release
       # Build the .vsix the same way the release does, so a packaging problem
       # shows up here and not on release day. vsce is pinned.
       - name: Package
