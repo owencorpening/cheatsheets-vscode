@@ -30,10 +30,29 @@ jobs:
           name: cheatsheets-vsix
           path: cheatsheets.vsix
 
+  # The same tests on the other systems VS Code runs on.
+  test-elsewhere:
+    name: Test on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm test
+
   vscode:
-    name: Panel in a real VS Code
-    # Linux only: there VS Code runs without a screen.
-    runs-on: ubuntu-latest
+    name: Panel in a real VS Code (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -49,7 +68,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: vscode-test-failures
+          name: vscode-test-failures-${{ matrix.os }}
           path: test/vscode/failures
           if-no-files-found: ignore
 
