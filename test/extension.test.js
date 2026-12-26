@@ -145,6 +145,22 @@ function searchFor(view, query) {
   return { html: msg.html, files: Array.from(msg.html.matchAll(/data-file="([^"]*)"/g), m => m[1]) };
 }
 
+test('toggle gives the panel the keyboard once more when the page says it has none', async () => {
+  const { view } = setup({ 'a.md': '# A' });
+  const focused = () => state.executed.filter(([id]) => id === 'cheatsheets.panel.focus').length;
+  view.visible = false;
+  state.commands['cheatsheets.toggle']();
+  await new Promise(done => setImmediate(done));
+  assert.deepEqual([focused(), view.posted.at(-1)], [1, { command: 'checkFocus' }]);
+  view.visible = true;
+  view.send({ command: 'noFocus' });
+  assert.equal(focused(), 2);
+  // Hidden again in the meantime: it stays hidden.
+  view.visible = false;
+  view.send({ command: 'noFocus' });
+  assert.equal(focused(), 2);
+});
+
 test('search matches sheet text and file names, ignoring case', () => {
   const { view } = setup({ 'docker.md': 'Remove a Container', 'git.md': '`git stash`', 'zsh.html': '<p>container</p>' });
   assert.deepEqual(searchFor(view, 'CONTAINER').files, ['docker.md', 'zsh.html']);

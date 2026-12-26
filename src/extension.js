@@ -62,7 +62,7 @@ function activate(context) {
       if (provider.isVisible()) {
         vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
       } else {
-        vscode.commands.executeCommand('cheatsheets.panel.focus');
+        provider.show();
       }
     })
   );
@@ -117,6 +117,13 @@ class CheatsheetViewProvider {
     this._files = null;
     this._collapsed = new Set(storage.get('collapsedFolders', []));
     this._pendingFocus = null;
+  }
+
+  // Show the panel, with the keyboard in it. Now and then VS Code shows a hidden panel without giving it the keyboard,
+  // so the page is asked to say so, and then it's given once more.
+  async show() {
+    await vscode.commands.executeCommand('cheatsheets.panel.focus');
+    if (this._view) this._view.webview.postMessage({ command: 'checkFocus' });
   }
 
   isVisible() {
@@ -214,6 +221,7 @@ class CheatsheetViewProvider {
         webviewView.webview.postMessage({ command: this._pendingFocus });
         this._pendingFocus = null;
       }
+      if (msg.command === 'noFocus' && this.isVisible()) vscode.commands.executeCommand('cheatsheets.panel.focus');
       if (msg.command === 'copyCode') this._copyCode(String(msg.text));
       if (msg.command === 'insertCode') this._insertCode(String(msg.text));
       if (msg.command === 'sendCode') this._sendCode(String(msg.text));
@@ -1694,6 +1702,7 @@ ${HIGHLIGHT_CSS}
     if (msg.command === 'results') showResults(msg);
     if (msg.command === 'focusSearch' && search) { search.focus(); search.select(); keepFocus(search); }
     if (msg.command === 'openFind') { focusFind(); keepFocus(byId('find-input')); }
+    if (msg.command === 'checkFocus') setTimeout(() => { if (!document.hasFocus()) vscode.postMessage({ command: 'noFocus' }); }, 200);
     if (msg.command === 'notice') showNotice(msg.text);
     if (msg.command === 'pinned') showPin(msg.pinned);
     if (msg.command === 'goTo') goTo(msg.fragment);

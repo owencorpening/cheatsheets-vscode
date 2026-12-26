@@ -215,6 +215,8 @@ code --install-extension cheatsheets-0.2.0.vsix
 
 `npm run test:vscode` downloads the oldest VS Code the extension supports, about 150 MB, once. It uses a temporary profile and temporary sheets, never yours, and closes what it opened. On Linux no window appears; on Windows and a Mac one does. To use the newest VS Code, put `VSCODE_VERSION=stable` in front. A failed check leaves a picture of the window in `test/vscode/failures`.
 
+**What is tested where.** Every pull request runs both sets on GitHub's Linux, Windows and macOS (Apple silicon) machines, with the oldest VS Code the extension supports. That includes paths with spaces and accents, sheets with Windows line endings, links with backslashes or other capitals, a folder that is removed and comes back, and, on Windows only, a folder on another drive. Not tested: Macs with Intel processors, network drives, and the newest VS Code on each pull request. For remote windows, see [above](#remote-windows-ssh-wsl-and-containers).
+
 ## Releasing
 
 For the maintainer. Entries for the next version go under "Unreleased" in `CHANGELOG.md`. Then:
