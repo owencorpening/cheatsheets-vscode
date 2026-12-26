@@ -97,7 +97,12 @@ Your sheets come with you. Cheatsheets runs on your own computer, so the folder 
 - `~` means your home folder on your own computer. For the remote one, write the full path.
 - Linked files on the remote machine aren't listed, and linked images aren't shown, because VS Code can't tell where they lead.
 
-Tested in a Remote - SSH window from Linux to Linux, before images and links between sheets were added; those have automated tests only. WSL, dev containers and Codespaces should work the same way but haven't been tested. In Codespaces in a browser there is no "your own computer", so only sheets in the codespace can be used.
+What has been tried, all of it on Linux:
+
+- **Dev container**, with Microsoft's Dev Containers extension and Docker on the same computer: a folder on your own computer, no folder set, and a folder that is only in the container. In each, sheets show and **Edit** and **New sheet** work. In the last, links between sheets, images, and changes made in the container work too. `npm run test:vscode` repeats this.
+- **Remote - SSH**, by hand, before images and links between sheets were added.
+
+Not tried: WSL, Codespaces, containers from Windows or a Mac, containers on another machine, and **Choose folder** in a dev container. They should work the same way. In Codespaces in a browser there is no "your own computer", so only sheets in the codespace can be used.
 
 ## Search
 
@@ -215,7 +220,9 @@ code --install-extension cheatsheets-0.2.0.vsix
 
 `npm run test:vscode` downloads the oldest VS Code the extension supports, about 150 MB, once. It uses a temporary profile and temporary sheets, never yours, and closes what it opened. On Linux no window appears; on Windows and a Mac one does. To use the newest VS Code, put `VSCODE_VERSION=stable` in front. A failed check leaves a picture of the window in `test/vscode/failures`.
 
-**What is tested where.** Every pull request runs both sets on GitHub's Linux, Windows and macOS (Apple silicon) machines, with the oldest VS Code the extension supports. That includes paths with spaces and accents, sheets with Windows line endings, links with backslashes or other capitals, a folder that is removed and comes back, and, on Windows only, a folder on another drive. Not tested: Macs with Intel processors, network drives, and the newest VS Code on each pull request. For remote windows, see [above](#remote-windows-ssh-wsl-and-containers).
+It also opens a dev container, on Linux with Docker only; elsewhere that part is skipped and says why. It downloads a small Debian image, the Dev Containers extension and VS Code's server, and removes its image, container and volume afterwards. To run only that part: `node --test test/vscode/container.test.js`.
+
+**What is tested where.** Every pull request runs both sets on GitHub's Linux, Windows and macOS (Apple silicon) machines, with the oldest VS Code the extension supports. That includes paths with spaces and accents, sheets with Windows line endings, links with backslashes or other capitals, a folder that is removed and comes back, and, on Windows only, a folder on another drive. Not tested: Macs with Intel processors, network drives, and the newest VS Code on each pull request. The dev container test runs on GitHub's Linux machine only. For remote windows, see [above](#remote-windows-ssh-wsl-and-containers).
 
 ## Releasing
 

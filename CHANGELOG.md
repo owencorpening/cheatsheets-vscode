@@ -14,6 +14,7 @@
 - Fixed: a cheatsheets folder that is removed, or on a drive that isn't connected, is shown again by itself when it's back. On Windows the panel stayed empty until Refresh.
 - Fixed: once in a while, showing the panel with its shortcut left the keyboard outside it.
 - Fixed on Windows: **New Sheet** could make its file outside your cheatsheets folder, if a broken link in it had that name.
+- Remote windows are now tested in a dev container too, with a real VS Code. The README lists what has been tried and what hasn't.
 
 ## 0.3.0 (2026-12-25)
 

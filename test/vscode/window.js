@@ -1,11 +1,11 @@
-// A real VS Code window with this extension, for panel.test.js. It gets its own profile, extensions folder, home
+// A real VS Code window with this extension, for the tests here. It gets its own profile, extensions folder, home
 // folder and sheets, all in one temporary folder, so it never touches yours. On Linux it needs no screen.
 const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const net = require('net');
 const os = require('os');
 const path = require('path');
-const { downloadAndUnzipVSCode } = require('@vscode/test-electron');
+const { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath } = require('@vscode/test-electron');
 const { chromium } = require('playwright-core');
 
 const EXTENSION = path.resolve(__dirname, '../..');
@@ -55,7 +55,9 @@ function watchersLeft() {
   return `\nThis computer had ${used} of ${limit} file watchers in use, so changes on disk may be missed. For more: sudo sysctl fs.inotify.max_user_instances=512`;
 }
 
-async function openWindow(sheets) {
+// project: files for the folder the window opens. settings: more settings, or others.
+// container: opens that folder in the dev container its .devcontainer describes, with the Dev Containers extension.
+async function openWindow(sheets, { project = {}, settings = {}, container = false } = {}) {
   const watchers = watchersLeft();
   const code = await downloadAndUnzipVSCode({ version: VERSION, cachePath: path.join(__dirname, '.vscode-test') });
 
@@ -65,11 +67,13 @@ async function openWindow(sheets) {
   // Spaces and an accent, as in many people's folders. On GitHub's Windows machine it is on another drive too.
   const home = onWindows && process.env.RUNNER_TEMP ? fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'cheats-')) : root;
   const folder = path.join(home, 'My shéets');
-  for (const [file, text] of Object.entries(sheets)) {
-    fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
-    fs.writeFileSync(path.join(folder, file), text);
-  }
   for (const dir of ['user/User', 'extensions', 'home', 'project']) fs.mkdirSync(at(dir), { recursive: true });
+  for (const [into, files] of [[folder, sheets], [at('project'), project]]) {
+    for (const [file, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(into, file)), { recursive: true });
+      fs.writeFileSync(path.join(into, file), text);
+    }
+  }
   fs.writeFileSync(at('user/User/settings.json'), JSON.stringify({
     'cheatsheets.folder': folder,
     'chat.disableAIFeatures': true,
@@ -79,19 +83,35 @@ async function openWindow(sheets) {
     'telemetry.telemetryLevel': 'off',
     'update.mode': 'none',
     'workbench.enableExperiments': false,
-    'workbench.startupEditor': 'none'
+    'workbench.startupEditor': 'none',
+    ...settings
   }));
 
   // Without what a VS Code terminal sets, which would make this one start as plain Node or join that window.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(VSCODE_|ELECTRON_|XDG_)/.test(name)));
   env.HOME = env.USERPROFILE = at('home');
+  if (container) {
+    // The Dev Containers extension leaves files in the system's temporary folder. This way they go with the rest.
+    fs.mkdirSync(at('tmp'));
+    env.TMPDIR = at('tmp');
+    const [cli, ...args] = resolveCliArgsFromVSCodeExecutablePath(code, { reuseMachineInstall: true });
+    const { status, stdout, stderr } = spawnSync(cli, [
+      ...args, '--user-data-dir', at('user'), '--extensions-dir', at('extensions'), '--install-extension', 'ms-vscode-remote.remote-containers'
+    ], { env, encoding: 'utf8', timeout: 120000 });
+    if (status !== 0) {
+      fs.rmSync(root, { recursive: true, force: true });
+      throw new Error(`The Dev Containers extension wasn't installed:\n${stdout}${stderr}`);
+    }
+  }
   const port = await freePort();
   const child = spawn(code, [
     '--user-data-dir', at('user'), '--extensions-dir', at('extensions'), `--extensionDevelopmentPath=${EXTENSION}`,
     `--remote-debugging-port=${port}`, '--disable-gpu', '--no-sandbox', '--skip-welcome', '--skip-release-notes', '--new-window',
     ...(process.platform === 'linux' ? ['--ozone-platform=headless'] : []),
     // The temporary home folder has no keychain. macOS would ask about that in front of the window, and all would wait.
-    ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), at('project')
+    ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
+    // The address the Dev Containers extension gives a folder: its path on this computer in hex, then its path in the container.
+    container ? `--folder-uri=vscode-remote://dev-container+${Buffer.from(at('project')).toString('hex')}/workspaces/project` : at('project')
   ], { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { log += data; });
@@ -130,6 +150,8 @@ async function openWindow(sheets) {
   function kill() {
     if (onWindows) return void spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)]);
     try { process.kill(-child.pid, 'SIGKILL'); } catch { /* it has ended */ }
+    // The Dev Containers extension starts a helper outside the group.
+    if (container) spawnSync('pkill', ['-KILL', '-f', root]);
   }
   // Also when the run is stopped halfway.
   function stop() {
