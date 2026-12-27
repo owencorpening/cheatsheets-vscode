@@ -55,6 +55,16 @@ function watchersLeft() {
   return `\nThis computer had ${used} of ${limit} file watchers in use, so changes on disk may be missed. For more: sudo sysctl fs.inotify.max_user_instances=512`;
 }
 
+// Whether VS Code's own list of extensions in this folder has it, and its files are there.
+function installed(extensions, id) {
+  try {
+    const entry = JSON.parse(fs.readFileSync(path.join(extensions, 'extensions.json'), 'utf8')).find(e => e.identifier.id.toLowerCase() === id);
+    return !!entry && fs.existsSync(path.join(extensions, entry.relativeLocation, 'package.json'));
+  } catch {
+    return false;
+  }
+}
+
 // project: files for the folder the window opens. settings: more settings, or others.
 // container: opens that folder in the dev container its .devcontainer describes, with the Dev Containers extension.
 async function openWindow(sheets, { project = {}, settings = {}, container = false } = {}) {
@@ -95,10 +105,11 @@ async function openWindow(sheets, { project = {}, settings = {}, container = fal
     fs.mkdirSync(at('tmp'));
     env.TMPDIR = at('tmp');
     const [cli, ...args] = resolveCliArgsFromVSCodeExecutablePath(code, { reuseMachineInstall: true });
-    const { status, stdout, stderr } = spawnSync(cli, [
+    const { stdout, stderr } = spawnSync(cli, [
       ...args, '--user-data-dir', at('user'), '--extensions-dir', at('extensions'), '--install-extension', 'ms-vscode-remote.remote-containers'
     ], { env, encoding: 'utf8', timeout: 120000 });
-    if (status !== 0) {
+    // Not its exit code: this command can crash on its way out, after the extension is in. This list is written last.
+    if (!installed(at('extensions'), 'ms-vscode-remote.remote-containers')) {
       fs.rmSync(root, { recursive: true, force: true });
       throw new Error(`The Dev Containers extension wasn't installed:\n${stdout}${stderr}`);
     }
