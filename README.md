@@ -222,7 +222,7 @@ code --install-extension cheatsheets-0.2.0.vsix
 
 It also opens a dev container, on Linux with Docker only; elsewhere that part is skipped and says why. It downloads a small Debian image, the Dev Containers extension and VS Code's server, and removes its image, container and volume afterwards. To run only that part: `node --test test/vscode/container.test.js`.
 
-**What is tested where.** Every pull request runs both sets on GitHub's Linux, Windows and macOS (Apple silicon) machines, with the oldest VS Code the extension supports. That includes paths with spaces and accents, sheets with Windows line endings, links with backslashes or other capitals, a folder that is removed and comes back, and, on Windows only, a folder on another drive. Not tested: Macs with Intel processors, network drives, and the newest VS Code on each pull request. The dev container test runs on GitHub's Linux machine only. For remote windows, see [above](#remote-windows-ssh-wsl-and-containers).
+**What is tested where.** Every pull request runs both sets on GitHub's Linux and Windows machines, with the oldest VS Code the extension supports. The same runs on macOS (Apple silicon) once a week, and by hand with `gh workflow run ci.yml -f macos=true`, as GitHub often has no Mac free. That includes paths with spaces and accents, sheets with Windows line endings, links with backslashes or other capitals, a folder that is removed and comes back, and, on Windows only, a folder on another drive. Not tested: Macs with Intel processors, network drives, and the newest VS Code on each pull request. The dev container test runs on GitHub's Linux machine only. For remote windows, see [above](#remote-windows-ssh-wsl-and-containers).
 
 ## Releasing
 
