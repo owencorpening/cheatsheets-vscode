@@ -15,6 +15,7 @@
 - Fixed: once in a while, showing the panel with its shortcut left the keyboard outside it.
 - Fixed on Windows and Linux: `Alt+Left` in an HTML sheet went back, but then left the keyboard on VS Code's menu bar.
 - Fixed on Windows: **New Sheet** could make its file outside your cheatsheets folder, if a broken link in it had that name.
+- **Choose folder** in Codespaces in a browser no longer says that it shows your own computer's folders: they are the remote machine's. In other remote windows it does show your own computer's, and the README says how to use a folder on the remote machine.
 - Remote windows are now tested in a dev container too, with a real VS Code. The README lists what has been tried and what hasn't.
 - For people working on Cheatsheets: the panel is tested in the newest VS Code once a week or by hand, on Linux. The tests run on macOS once a week or by hand too, not on every push, as GitHub often has no Mac free. A test of what screen readers hear no longer fails now and then, and on macOS the private names check names the line in a file that isn't UTF-8.
 

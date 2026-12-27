@@ -17,7 +17,7 @@ const MAX_BACK = 50;
 const LOOK_AGAIN = 2000; // ms
 
 function activate(context) {
-  const provider = new CheatsheetViewProvider(context.extensionUri, context.workspaceState);
+  const provider = new CheatsheetViewProvider(context.extensionUri, context.workspaceState, context.extension && context.extension.extensionKind);
   context.subscriptions.push(provider);
 
   context.subscriptions.push(
@@ -94,8 +94,10 @@ function treeItem(level, index, count, selected) {
 }
 
 class CheatsheetViewProvider {
-  constructor(extensionUri, storage) {
+  constructor(extensionUri, storage, kind) {
     this._extensionUri = extensionUri;
+    // It runs on the remote machine only if there's no computer of the user's to run on, as in Codespaces in a browser.
+    this._onRemote = !!vscode.env.remoteName && kind === vscode.ExtensionKind.Workspace;
     this._storage = storage;
     this._view = null;
     // The pinned sheet stays open until it's released, also after VS Code restarts.
@@ -326,9 +328,11 @@ class CheatsheetViewProvider {
     const config = vscode.workspace.getConfiguration('cheatsheets');
     const store = this._getStore();
     const start = config.get('folder', '').trim() && store instanceof LocalStore && store.exists('') ? store.uri : vscode.Uri.file(os.homedir());
-    // Starting at a file: address makes this the picker for the user's own computer, also in a remote window.
+    // Starting at a file: address makes this the picker for the computer Cheatsheets runs on: the user's own, also in
+    // a remote window. In Codespaces in a browser that is the remote one.
+    const where = this._onRemote ? ', on the remote machine' : vscode.env.remoteName ? ', on your own computer' : '';
     const picked = await vscode.window.showOpenDialog({
-      title: vscode.env.remoteName ? 'Choose your cheatsheets folder, on your own computer' : 'Choose your cheatsheets folder',
+      title: `Choose your cheatsheets folder${where}`,
       openLabel: 'Use This Folder',
       canSelectFiles: false,
       canSelectFolders: true,

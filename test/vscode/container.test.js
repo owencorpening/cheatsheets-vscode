@@ -166,4 +166,49 @@ describe('in a dev container', { skip }, () => {
     shell(`rm '${INSIDE}/k8s/added.md'`);
     await win.until('the deleted sheet is gone', async () => !(await listed()).includes('k8s/added.md'));
   });
+
+  const setting = () => JSON.parse(fs.readFileSync(win.settings, 'utf8'))['cheatsheets.folder'];
+
+  check('Choose folder shows this computer: a folder in the container is refused, and Escape changes nothing', async () => {
+    setFolder(INSIDE);
+    await win.click('#files [data-file="inside.md"]');
+    await shows('inside.md', 'Only in the container.');
+    const picker = await win.chooseFolder();
+    assert.equal(picker.title, 'Choose your cheatsheets folder, on your own computer');
+    // The test window's own home folder on this computer. The container's is /home/dev.
+    assert.equal(picker.start, path.join(path.dirname(win.folder), 'home/'));
+    await picker.refuses(INSIDE, 'Please enter a path that exists.');
+    await picker.cancel();
+    assert.equal(setting(), INSIDE);
+    await shows('inside.md', 'Only in the container.');
+  });
+
+  check('Choose folder: one on this computer is used, and one without sheets says so', async () => {
+    const empty = path.join(path.dirname(win.folder), 'empty');
+    fs.mkdirSync(empty);
+    await (await win.chooseFolder()).use(empty);
+    const text = await win.inPanel('it says there are no sheets there', () => document.body.innerText.includes('No .md or .html files found in') && document.body.innerText);
+    assert.ok(text.includes(empty), text);
+    assert.doesNotMatch(text, /remote machine/);
+    assert.equal(setting(), empty);
+
+    const picker = await win.chooseFolder();
+    assert.equal(picker.start, `${empty}/`);
+    await picker.use(win.folder);
+    await win.inPanel('the sheets of this computer', () => !!document.querySelector('#files [data-file="mine.md"]'));
+    assert.equal(setting(), win.folder);
+    assert.ok(!(await listed()).includes('inside.md'));
+  });
+
+  check('Choose folder, with a folder set for this container only: that setting is the one that changes', async () => {
+    // What the Remote tab of Settings writes. It wins over the user's own setting.
+    const remote = '~/.vscode-server/data/Machine/settings.json';
+    const read = () => JSON.parse(shell(`cat ${remote}`))['cheatsheets.folder'];
+    shell(`mkdir -p ~/.vscode-server/data/Machine && echo '${JSON.stringify({ 'cheatsheets.folder': INSIDE })}' > ${remote}`);
+    await win.inPanel('the sheets in the container', () => !!document.querySelector('#files [data-file="inside.md"]'));
+    assert.equal(setting(), win.folder);
+    await (await win.chooseFolder()).use(win.folder);
+    await win.inPanel('the sheets of this computer', () => !!document.querySelector('#files [data-file="mine.md"]'));
+    assert.deepEqual([read(), setting()], [win.folder, win.folder]);
+  });
 });

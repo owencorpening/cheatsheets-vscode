@@ -90,19 +90,19 @@ If you haven't set a folder, this covers the subfolders of the project you have 
 
 Your sheets come with you. Cheatsheets runs on your own computer, so the folder you set is the same one in every window, local or remote. Install it on your own computer; it doesn't need to be on the remote machine.
 
-- **Edit, New sheet, images and links** work on your sheets wherever they are. **Choose folder** picks a folder on your own computer.
+- **Edit, New sheet, images and links** work on your sheets wherever they are. **Choose folder** shows the folders of your own computer only, and its title says so. For one on the remote machine, see below.
 - **Folder not set:** the project you have open is used, also when it's on the remote machine.
-- **Sheets kept on the remote machine:** set **Cheatsheets: Folder** to their full path there, for example `/home/you/cheatsheets`. A path that isn't on your computer is looked for on the remote machine, once a folder there is open. To use it for that machine only, set it in the **Remote** tab of Settings.
+- **Sheets kept on the remote machine:** set **Cheatsheets: Folder** to their full path there, for example `/home/you/cheatsheets`. **Choose folder** can't pick it. A path that isn't on your computer is looked for on the remote machine, once a folder there is open. To use it for that machine only, set it in the **Remote** tab of Settings; **Choose folder** then changes that one.
 - **The same path in both places:** the one on your computer is used.
 - `~` means your home folder on your own computer. For the remote one, write the full path.
 - Linked files on the remote machine aren't listed, and linked images aren't shown, because VS Code can't tell where they lead.
 
 What has been tried, all of it on Linux:
 
-- **Dev container**, with Microsoft's Dev Containers extension and Docker on the same computer: a folder on your own computer, no folder set, and a folder that is only in the container. In each, sheets show and **Edit** and **New sheet** work. In the last, links between sheets, images, and changes made in the container work too. `npm run test:vscode` repeats this.
+- **Dev container**, with Microsoft's Dev Containers extension and Docker on the same computer: a folder on your own computer, no folder set, and a folder that is only in the container. In each, sheets show and **Edit** and **New sheet** work. In the last, links between sheets, images, and changes made in the container work too. **Choose folder** is tried with VS Code's own folder picker (`files.simpleDialog.enable`), as a test can't work your system's. `npm run test:vscode` repeats this.
 - **Remote - SSH**, by hand, before images and links between sheets were added.
 
-Not tried: WSL, Codespaces, containers from Windows or a Mac, containers on another machine, and **Choose folder** in a dev container. They should work the same way. In Codespaces in a browser there is no "your own computer", so only sheets in the codespace can be used.
+Not tried: WSL, Codespaces, containers from Windows or a Mac, and containers on another machine. They should work the same way. In Codespaces in a browser there is no "your own computer", so only sheets in the codespace can be used.
 
 ## Search
 
