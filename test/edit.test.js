@@ -23,7 +23,7 @@ function write(dir, files) {
 }
 
 // files: the cheatsheets folder on this computer. null: no folder is set. remote: a remote window, with these files.
-async function setup(files, { config = {}, stored = {}, remote, open = true } = {}) {
+async function setup(files, { config = {}, stored = {}, remote, open = true, kind } = {}) {
   const dir = files && temp();
   if (files) write(dir, files);
   const root = remote ? temp() : null;
@@ -38,7 +38,7 @@ async function setup(files, { config = {}, stored = {}, remote, open = true } = 
     get: (key, fallback) => (key in stored ? stored[key] : fallback),
     update(key, value) { if (value === undefined) delete stored[key]; else stored[key] = value; return Promise.resolve(); }
   };
-  ext.activate({ extensionUri: { fsPath: path.join(__dirname, '..') }, subscriptions: [], workspaceState });
+  ext.activate({ extensionUri: { fsPath: path.join(__dirname, '..') }, subscriptions: [], workspaceState, extension: { extensionKind: kind } });
   const view = fakeView();
   if (open) state.provider.resolveWebviewView(view);
   for (let i = 0; open && !view.webview.html && i < 200; i++) await tick(5);
@@ -268,6 +268,18 @@ test('in a remote window, the folder picker is for this computer', async () => {
   await run('chooseFolder');
   assert.match(state.errors[0], /isn't on your own computer/);
   assert.strictEqual(state.config.folder, dir);
+});
+
+test('the folder picker names the computer it shows, also when Cheatsheets runs on the remote machine', async () => {
+  const { UI, Workspace } = vscode.ExtensionKind;
+  for (const [remote, kind, title] of [
+    [undefined, UI, 'Choose your cheatsheets folder'], [{}, UI, 'Choose your cheatsheets folder, on your own computer'],
+    [{}, Workspace, 'Choose your cheatsheets folder, on the remote machine']
+  ]) {
+    await setup(null, { remote, kind });
+    await run('chooseFolder');
+    assert.strictEqual(state.pickers[0].title, title);
+  }
 });
 
 test('sheets on the remote machine can be edited and added too', async () => {

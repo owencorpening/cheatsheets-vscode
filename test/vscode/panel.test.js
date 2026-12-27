@@ -254,6 +254,30 @@ check('a sheet with Windows line endings has its table and code, and its backsla
   await shows('k8s/pods.md', 'lives here');
 });
 
+check('Choose folder: Escape changes nothing, a folder without sheets says so, and the sheets of a picked one show', async () => {
+  await open('commands.md', 'Commands');
+  const setting = () => JSON.parse(fs.readFileSync(win.settings, 'utf8'))['cheatsheets.folder'];
+  const empty = path.join(path.dirname(win.folder), 'Émpty');
+  fs.mkdirSync(empty);
+
+  let picker = await win.chooseFolder();
+  assert.equal(picker.title, 'Choose your cheatsheets folder');
+  assert.equal(path.normalize(picker.start).toLowerCase(), (win.folder + path.sep).toLowerCase());
+  await picker.cancel();
+  assert.equal(setting(), win.folder);
+  await shows('commands.md', 'Commands');
+
+  picker = await win.chooseFolder();
+  await picker.use(empty);
+  await win.inPanel('it says there are no sheets there', () => /No .md or .html files found in:\s*.*mpty/.test(document.body.innerText));
+  assert.equal(path.relative(empty, setting()), '');
+
+  picker = await win.chooseFolder();
+  await picker.use(win.folder);
+  await win.until('the sheets are back', async () => (await listed()).includes('commands.md'));
+  assert.equal(path.relative(win.folder, setting()), '');
+});
+
 // Last: it takes the sheets away.
 check('the folder is removed while it is open, and comes back', async () => {
   await open('commands.md', 'Commands');

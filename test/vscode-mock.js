@@ -115,6 +115,7 @@ function fakeTerminal() {
 const vscode = {
   Range: class { constructor(...at) { this.at = at; } },
   Selection: class { constructor(start, end) { this.start = start; this.end = end; } },
+  ExtensionKind: { UI: 1, Workspace: 2 },
   ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
   env: { get remoteName() { return state.remoteRoot ? 'ssh-remote' : undefined; }, openExternal(uri) { state.external.push(`${uri.scheme}:${uri.path}`); return Promise.resolve(true); }, clipboard: { writeText(text) { state.clipboard = text; return Promise.resolve(); } } },
   Uri,

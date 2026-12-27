@@ -89,6 +89,8 @@ async function openWindow(sheets, { project = {}, settings = {}, container = fal
     'chat.disableAIFeatures': true,
     'editor.quickSuggestions': { other: 'off', comments: 'off', strings: 'off' },
     'extensions.autoUpdate': false,
+    // VS Code's own picker for files and folders. A test can't work the system's, and the headless window has none.
+    'files.simpleDialog.enable': true,
     'security.workspace.trust.enabled': false,
     'telemetry.telemetryLevel': 'off',
     'update.mode': 'none',
@@ -252,7 +254,38 @@ function actions(page) {
     return true;
   });
 
-  return { click, command, inPanel, panel, until, widen };
+  // Runs Choose Folder. Answers what the picker shows, and what a person can do in it.
+  async function chooseFolder() {
+    await command('Cheatsheets: Choose Folder');
+    const input = page.locator(`${picker} input`).first();
+    const title = await until('the folder picker opens', async () => {
+      const text = await page.locator(`${picker} .quick-input-title`).innerText({ timeout: 500 });
+      return text.startsWith('Choose your cheatsheets folder') && await input.inputValue() && text;
+    });
+    const closed = () => until('the picker closes', async () => !await input.isVisible());
+    return {
+      title, start: await input.inputValue(),
+      async cancel() { await page.keyboard.press('Escape'); await closed(); },
+      // Types a folder and presses the button. It can take a moment to look the folder up, so it is pressed again.
+      async use(folder) {
+        await input.fill(folder);
+        await until(`${folder} is taken`, async () => {
+          await page.locator(`${picker} .monaco-button`, { hasText: 'Use This Folder' }).first().click({ timeout: 1000 }).catch(() => {});
+          await pause(300);
+          return !await input.isVisible();
+        });
+      },
+      async refuses(folder, words) {
+        await input.fill(folder);
+        await until(`it says "${words}"`, async () => {
+          await page.locator(`${picker} .monaco-button`, { hasText: 'Use This Folder' }).first().click({ timeout: 1000 });
+          return (await page.locator(picker).innerText()).includes(words);
+        });
+      }
+    };
+  }
+
+  return { chooseFolder, click, command, inPanel, panel, until, widen };
 }
 
 module.exports = { openWindow, VERSION };
