@@ -3,15 +3,19 @@ name: CI
 on:
   push:
   pull_request:
-  # Mondays 06:00 UTC: the only automatic macOS run (see other-systems). GitHub pauses this in a repo with no activity
-  # for 60 days.
+  # Mondays 06:00 UTC: the only automatic run on macOS (see other-systems) and in the newest VS Code (see vscode).
+  # GitHub pauses this in a repo with no activity for 60 days.
   schedule:
     - cron: "0 6 * * 1"
-  # By hand: the Actions tab, or gh workflow run ci.yml -f macos=true
+  # By hand: the Actions tab, or gh workflow run ci.yml -f macos=true -f newest=true (or one of the two)
   workflow_dispatch:
     inputs:
       macos:
         description: Also test on macOS
+        type: boolean
+        default: false
+      newest:
+        description: Also test in the newest VS Code
         type: boolean
         default: false
 
@@ -75,25 +79,34 @@ jobs:
           if-no-files-found: ignore
 
   vscode:
-    name: Panel in a real VS Code
+    name: Panel in a real VS Code${{ matrix.vscode == 'newest' && ' (the newest)' || '' }}
     # On its own, as Linux runs VS Code without a screen.
+    strategy:
+      fail-fast: false
+      # The oldest is the one package.json supports. The newest only weekly or by hand: a new VS Code can break a test
+      # on any day, and that shouldn't stop a pull request that has nothing to do with it.
+      matrix:
+        vscode: ${{ fromJSON((github.event_name == 'schedule' || inputs.newest) && '["oldest", "newest"]' || '["oldest"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Empty is the oldest (see test/vscode/window.js).
+      VSCODE_VERSION: ${{ matrix.vscode == 'newest' && 'stable' || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      # The VS Code the tests run in: the oldest one package.json supports.
+      # The VS Code the tests run in.
       - uses: actions/cache@v6
         with:
           path: test/vscode/.vscode-test
-          key: vscode-test-${{ runner.os }}-${{ hashFiles('package.json') }}
+          key: vscode-test-${{ runner.os }}-${{ matrix.vscode }}-${{ hashFiles('package.json') }}
       - run: npm run test:vscode
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: vscode-test-failures
+          name: vscode-test-failures${{ matrix.vscode == 'newest' && '-newest' || '' }}
           path: test/vscode/failures
           if-no-files-found: ignore
 
