@@ -265,7 +265,8 @@ function actions(page) {
     const closed = () => until('the picker closes', async () => !await input.isVisible());
     return {
       title, start: await input.inputValue(),
-      async cancel() { await page.keyboard.press('Escape'); await closed(); },
+      // From the box: with the keyboard on the button, VS Code doesn't close the picker.
+      async cancel() { await input.press('Escape'); await closed(); },
       // Types a folder and presses the button. It can take a moment to look the folder up, so it is pressed again.
       async use(folder) {
         await input.fill(folder);
