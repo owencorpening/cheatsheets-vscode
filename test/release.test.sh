@@ -158,6 +158,9 @@ fresh; names; check "a clean run" '[ $code = 0 ] && said "no private names found
 printf 'one\ntwo ZorBlat\nQuuxLtd\n' > note.md; names; found "in a file that isn't committed yet, whatever the case" "note.md: line(s) 2,3"
 git add -A; git commit -qm note; names; found "in a committed file" "note.md: line(s) 2,3"
 printf 'one\ncaf\351 zorblat\n' > note.md; names; found "in a file that isn't UTF-8" "note.md: line(s) 2"
+# On macOS, cut stops at a line that isn't UTF-8. This stand-in does too, so that Linux tests it as well.
+mkdir "$W/cut"; printf '#!/usr/bin/env bash\n[[ "${LC_ALL:-}" = C ]] || { echo "cut: stdin: Illegal byte sequence" >&2; exit 1; }\nexec "%s" "$@"\n' "$(command -v cut)" > "$W/cut/cut"; chmod +x "$W/cut/cut"
+PATH="$W/cut:$PATH" LC_ALL=C.UTF-8 names; found "in a file that isn't UTF-8, where cut stops at such a line" "note.md: line(s) 2"
 echo fine > note.md; ln -s ../zorblat/x link; names; found "in what a link points to" "link: "; rm link
 echo x > Zorblat.txt; names; found "in a file name, without showing it" "a file path matches"; rm Zorblat.txt
 if [ "$(id -u)" != 0 ]; then chmod 000 note.md; names; check "a file that can't be read is no clean run" '[ $code = 2 ] && ! said "no private names found"'; chmod 644 note.md; fi

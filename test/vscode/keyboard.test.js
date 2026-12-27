@@ -129,6 +129,14 @@ async function inList(file) {
   await at(file);
 }
 
+// A sheet's name is said a moment after it is drawn, which also empties what was said before. For a test that listens
+// next, so that it doesn't hear this one too.
+async function inListAndSaid(file) {
+  await inList(file);
+  const words = `${path.parse(file).name} opened`;
+  await win.inPanel(`"${words}" is said`, words => document.getElementById('spoken').textContent === words, words);
+}
+
 // What the two live regions are given from now on.
 const listen = () => win.inPanel('listening', () => {
   window.said = [];
@@ -337,7 +345,7 @@ check('showing the panel puts the keyboard on something', async () => {
 });
 
 check('results, copied and an opened sheet are each said once', async () => {
-  await inList('a.md');
+  await inListAndSaid('a.md');
   await listen();
   await press('Shift+Tab', 'Shift+Tab');
   await win.page.keyboard.type('zebra', { delay: 60 });
@@ -356,13 +364,13 @@ check('results, copied and an opened sheet are each said once', async () => {
   await new Promise(done => setTimeout(done, 500));
   assert.deepEqual(await said(), ['b opened']);
 
-  await inList('a.md');
+  await inListAndSaid('a.md');
   await listen();
   await (await win.panel()).locator('[aria-label="Copy: plain block"]').focus();
   await press('Enter');
   await win.until('copied is said', async () => (await said()).includes('Copied'));
   await new Promise(done => setTimeout(done, 2500));
-  assert.deepEqual((await said()).filter(text => text !== 'a opened'), ['Copied']);
+  assert.deepEqual(await said(), ['Copied']);
 });
 
 check('the accessibility tree has the names and roles', async () => {

@@ -16,6 +16,7 @@
 - Fixed on Windows and Linux: `Alt+Left` in an HTML sheet went back, but then left the keyboard on VS Code's menu bar.
 - Fixed on Windows: **New Sheet** could make its file outside your cheatsheets folder, if a broken link in it had that name.
 - Remote windows are now tested in a dev container too, with a real VS Code. The README lists what has been tried and what hasn't.
+- For people working on Cheatsheets: the tests run on macOS once a week or by hand, not on every push, as GitHub often has no Mac free. A test of what screen readers hear no longer fails now and then, and on macOS the private names check names the line in a file that isn't UTF-8.
 
 ## 0.3.0 (2026-12-25)
 

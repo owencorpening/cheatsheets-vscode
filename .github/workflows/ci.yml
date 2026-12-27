@@ -3,7 +3,17 @@ name: CI
 on:
   push:
   pull_request:
+  # Mondays 06:00 UTC: the only automatic macOS run (see other-systems). GitHub pauses this in a repo with no activity
+  # for 60 days.
+  schedule:
+    - cron: "0 6 * * 1"
+  # By hand: the Actions tab, or gh workflow run ci.yml -f macos=true
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Also test on macOS
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,8 +48,10 @@ jobs:
     name: Test on ${{ matrix.system }}
     strategy:
       fail-fast: false
+      # macOS only weekly or by hand: GitHub often finds no Mac machine and cancels the job after 15 minutes, which
+      # turned master red with nothing wrong.
       matrix:
-        system: [Windows, macOS]
+        system: ${{ fromJSON((github.event_name == 'schedule' || inputs.macos) && '["Windows", "macOS"]' || '["Windows"]') }}
     runs-on: ${{ matrix.system }}-latest
     timeout-minutes: 15
     steps:
