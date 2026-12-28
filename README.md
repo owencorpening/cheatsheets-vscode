@@ -108,7 +108,7 @@ Not tried: WSL, Codespaces, containers from Windows or a Mac, and containers on 
 
 ![Searching for "stash": two sheets listed with the matching text, and the first one open at the match](https://raw.githubusercontent.com/owencorpening/cheatsheets-vscode/master/images/screenshot-search.png)
 
-**Across all sheets.** Type in the box above the list. It looks in sheet names and text, ignoring case, and shows each matching sheet with a short piece of the text and the number of matches. Click a result, or press `Enter` for the first one. A sheet opens at the first match, highlighted. `Esc` clears the search and brings back the full list.
+**Across all sheets.** Type in the box above the list. It looks in sheet names and text, ignoring case, and shows each matching sheet with a short piece of the text and the number of matches. Click a result, or press `Enter` for the first one. A sheet opens at the first match, highlighted. `Esc` clears the search and brings back the full list. The first search reads every sheet, which takes about 2 seconds for 1,000 sheets, some very big ([measured](https://github.com/owencorpening/cheatsheets-vscode/blob/master/docs/many-sheets.md)); after that only changed sheets are read.
 
 **In the open sheet.** Click in the panel and press `Ctrl+F` (Mac: `Cmd+F`). `Enter` goes to the next match, `Shift+Enter` to the previous one, and `Esc` closes the find bar. It works in Markdown and HTML sheets, also when the focus is inside an HTML sheet, unless the sheet's own script uses the key.
 

@@ -145,6 +145,12 @@ function searchFor(view, query) {
   return { html: msg.html, files: Array.from(msg.html.matchAll(/data-file="([^"]*)"/g), m => m[1]) };
 }
 
+// With many sheets the first answer comes later: they are read in slices.
+async function firstSearch(view, query) {
+  view.send({ command: 'search', query });
+  while (view.posted.at(-1)?.command !== 'results') await new Promise(next => setImmediate(next));
+}
+
 test('toggle gives the panel the keyboard once more when the page says it has none', async () => {
   const { view } = setup({ 'a.md': '# A' });
   const focused = () => state.executed.filter(([id]) => id === 'cheatsheets.panel.focus').length;
@@ -194,10 +200,11 @@ test('search says when nothing matches', () => {
   assert.match(html, /No matches/);
 });
 
-test('search finds the right sheets among many', () => {
+test('search finds the right sheets among many', async () => {
   const files = {};
   for (let i = 0; i < 300; i++) files[`sheet-${String(i).padStart(3, '0')}.md`] = i % 100 === 7 ? 'has the needle' : 'only hay';
   const { view } = setup(files);
+  await firstSearch(view, 'needle');
   assert.deepEqual(searchFor(view, 'needle').files, ['sheet-007.md', 'sheet-107.md', 'sheet-207.md']);
   assert.equal(searchFor(view, 'sheet').files.length, 300);
 });
@@ -702,21 +709,21 @@ test('following the editor finds sheets in subfolders, top level first', () => {
   assert.equal(sheetFor(['home/tf.md'], 'x', { x: 'tf.md' }, none), 'home/tf.md');
 });
 
-test('1,000 sheets in 50 subfolders are listed quickly', t => {
+test('1,000 sheets in 50 subfolders are listed quickly', async t => {
   const files = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`g${i % 50}/s${i}.md`, `# Sheet ${i}\n\nsome text`]));
   const { dir, view } = setup(files);
   assert.equal(listedFiles(view).length, 1000);
-  const time = (what, body) => {
+  const time = async (what, body) => {
     const start = performance.now();
-    body();
+    await body();
     const ms = performance.now() - start;
     t.diagnostic(`${what}: ${ms.toFixed(1)} ms`);
     // Far above what it takes, so a slow machine doesn't fail it.
     assert.ok(ms < 5000, what);
   };
-  time('look through the folder', () => listSheets(dir));
-  time('refresh the panel', () => state.commands['cheatsheets.refresh']());
-  time('first search', () => searchFor(view, 'Sheet 99'));
-  time('next search', () => searchFor(view, 'Sheet 999'));
-  time('open a sheet', () => view.send({ command: 'load', file: 'g7/s7.md' }));
+  await time('look through the folder', () => listSheets(dir));
+  await time('refresh the panel', () => state.commands['cheatsheets.refresh']());
+  await time('first search', () => firstSearch(view, 'Sheet 99'));
+  await time('next search', () => searchFor(view, 'Sheet 999'));
+  await time('open a sheet', () => view.send({ command: 'load', file: 'g7/s7.md' }));
 });
