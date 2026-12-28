@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// How long the panel takes with a big folder: 1,000 made-up sheets in subfolders, five of them about 2 MB, and a
-// tenth HTML, next to a node_modules and a .git with 10,000 files each. Takes about a minute:
+// How long the panel takes with a big folder: 1,000 made-up sheets in subfolders, five of them about 2.7 MB, and a
+// tenth HTML, next to a node_modules and a .git with 10,000 files each. Takes about half a minute:
 //
 //   npm ci --prefix test/vscode && node scripts/measure-many-sheets.js [number of sheets]
 //
@@ -80,11 +80,14 @@ async function main() {
       let page;
       if (browser) {
         page = await browser.newPage({ viewport: { width: 500, height: 900 } });
-        await page.addInitScript(() => { window.acquireVsCodeApi = () => ({ postMessage() {}, getState() {}, setState() {} }); });
+        const problems = [];
+        page.on('pageerror', e => problems.push(e.message));
+        const vsCode = '<script>window.acquireVsCodeApi = () => ({ postMessage() {}, getState() {}, setState() {} });</script>';
         const begin = performance.now();
-        await page.setContent(view.webview.html);
+        await page.setContent(view.webview.html.replace('<head>', `<head>${vsCode}`));
         await page.evaluate(() => document.body.offsetHeight);
         shown.page = performance.now() - begin;
+        if (problems.length) throw new Error(`The page's script failed: ${problems}`);
       }
       add('Show the panel', shown);
 
@@ -92,18 +95,27 @@ async function main() {
       const inPage = msg => page && page.evaluate(m => {
         if (m.query) document.getElementById('search').value = m.query;
         const begin = performance.now();
+        if (m.command === 'results') document.getElementById('results').innerHTML = '';
         window.dispatchEvent(new MessageEvent('message', { data: m }));
         document.body.offsetHeight;
-        return performance.now() - begin;
+        const took = performance.now() - begin;
+        if (m.command === 'results' && !document.getElementById('results').children.length) throw new Error('No results on the page');
+        return took;
       }, msg);
       const search = async query => {
         const before = results().length;
-        const spent = await time(() => view.send({ command: 'search', query }), () => results().slice(before).some(m => m.query === query && !m.reading));
+        const spent = await time(() => view.send({ command: 'search', query }), () => results().slice(before).some(m => m.query === query));
         return { ...spent, page: await inPage(results().at(-1)) };
       };
       add('First search', await search(TYPED[0]));
       for (const query of TYPED) add(`Then type "${query}"`, await search(query));
       add('Search for nothing there', await search('zebra'));
+
+      const content = () => view.posted.filter(m => m.command === 'content').at(-1);
+      const big = names[2];
+      const opened = await time(() => view.send({ command: 'load', file: big }), () => content()?.file === big);
+      add('Open a sheet of 2.7 MB', { ...opened, page: await inPage(content()) });
+      view.send({ command: 'load', file: names[0] });
 
       const changed = path.join(folder, names[17]);
       fs.appendFileSync(changed, '\nzebra\n');

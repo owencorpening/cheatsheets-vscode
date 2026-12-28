@@ -30,7 +30,7 @@ function html(i, sections) {
 }
 
 // `count` sheets: a tenth at the top level, the rest in up to 4 levels of subfolders; one in ten is HTML and
-// `big` of them are very big, about 2 MB. `other`: files in node_modules, and as many in .git.
+// `big` of them are very big, about 2.7 MB. `other`: files in node_modules, and as many in .git.
 function makeFolder(folder, { count = 1000, big = 5, other = 0, sections = 5 } = {}) {
   const write = (name, text) => {
     fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });

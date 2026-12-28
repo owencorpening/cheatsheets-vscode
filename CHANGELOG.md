@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The first search in a folder with many or very big sheets no longer holds up VS Code's other extensions. Sheets are read a few at a time, and the panel says "Reading your sheets…" if that takes a moment.
 - The panel works without a mouse. Sheets in the list couldn't be reached by keyboard; now `Tab` goes to the list and the arrow keys, `Home`, `End` and letters move in it. See "Keyboard and screen readers" in the README.
 - Closing find, following a link and a refresh keep the keyboard's place, and showing the panel puts it on the open sheet.
 - Fixed: VS Code's shortcuts, such as `F1` and `F6`, did nothing while the keyboard was in an HTML sheet, and a sheet that uses `Tab` itself couldn't be left.

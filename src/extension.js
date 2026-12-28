@@ -2,7 +2,7 @@ const fs = require('fs');
 const os = require('os');
 const vscode = require('vscode');
 const { marked } = require('../media/marked.cjs');
-const { SEPARATOR, INLINE_TAGS, findAll, htmlToText, searchSheets } = require('./search');
+const { SEPARATOR, INLINE_TAGS, findAll, htmlToText, markdownPieces, searchSheets } = require('./search');
 const { renderMarkdown, HIGHLIGHT_CSS } = require('./highlight');
 const { sheetFor } = require('./follow');
 const { groupSheets, isSheet } = require('./files');
@@ -15,6 +15,38 @@ let panel = null;
 
 const MAX_BACK = 50;
 const LOOK_AGAIN = 2000; // ms
+
+// Reading many sheets for a search is done in slices, with a break after each: VS Code runs all extensions in one
+// process, so they would all wait. By the amount of text, and each sheet counts as a little text more.
+const SLICE = 200000; // characters
+const PER_SHEET = 2000;
+const SAY_READING = 300; // ms before the panel says that sheets are being read
+
+// Runs a generator that yields how much it has done. The answer at once if that's under one slice, or else a promise.
+function inSlices(steps) {
+  const slice = () => {
+    for (let done = 0; done < SLICE;) {
+      const step = steps.next();
+      if (step.done) return step;
+      done += step.value;
+    }
+    return null;
+  };
+  const first = slice();
+  if (first) return first.value;
+  return new Promise((resolve, reject) => {
+    const next = () => {
+      try {
+        const last = slice();
+        if (last) resolve(last.value);
+        else setImmediate(next);
+      } catch (e) {
+        reject(e);
+      }
+    };
+    setImmediate(next);
+  });
+}
 
 function activate(context) {
   const provider = new CheatsheetViewProvider(context.extensionUri, context.workspaceState, context.extension && context.extension.extensionKind);
@@ -136,6 +168,7 @@ class CheatsheetViewProvider {
     if (this._watcher) this._watcher.dispose();
     clearTimeout(this._refreshTimer);
     clearTimeout(this._imageTimer);
+    clearTimeout(this._readingTimer);
     this._awaitFolder(null);
   }
 
@@ -604,10 +637,16 @@ class CheatsheetViewProvider {
 
   _postResults() {
     const query = this._query;
+    clearTimeout(this._readingTimer);
     if (!query.trim()) return;
     const store = this._getStore();
-    return when(store ? this._getSheets(store) : [], sheets => {
-      if (query !== this._query) return;
+    const reading = store ? this._getSheets(store) : [];
+    if (typeof reading.then === 'function') {
+      this._readingTimer = setTimeout(() => this._view.webview.postMessage({ command: 'reading' }), SAY_READING);
+    }
+    return when(reading, sheets => {
+      if (query !== this._query || store !== this._store) return;
+      clearTimeout(this._readingTimer);
       const results = searchSheets(sheets, query);
       this._view.webview.postMessage({ command: 'results', query, html: this._getResultsHtml(results) });
     });
@@ -615,23 +654,48 @@ class CheatsheetViewProvider {
 
   // The visible text of every sheet. A sheet is only read again after it changes on disk.
   _getSheets(store) {
-    // Typing a search asks for this at every key. While a remote folder is being read, they all wait for that.
+    // Typing a search asks for this at every key. While the folder is being read, they all wait for that.
     if (this._reading) return this._reading;
-    const sheets = when(this._getFiles(store), files => whenAll(files.map(file => {
-      const known = this._texts.get(file);
-      return when(store.read(file, known && known.stamp), found => {
-        // An unreadable sheet can still be found by its name.
-        let entry = { stamp: null, text: '' };
-        if (found) entry = found.raw === undefined ? known : { stamp: found.stamp, text: htmlToText(this._toHtml(file, found.raw, true)) };
-        return { file, entry };
-      });
-    }), read => {
-      if (store === this._store) this._texts = new Map(read.map(({ file, entry }) => [file, entry]));
-      return read.map(({ file, entry }) => ({ file, name: displayName(file), text: entry.text }));
-    }));
+    const list = this._getFiles(store);
+    const read = file => store.read(file, this._texts.get(file)?.stamp);
+    const sheets = when(when(list, files => {
+      if (store instanceof LocalStore) return inSlices(this._readTexts(store, files, read));
+      return whenAll(files.map(read), found => inSlices(this._readTexts(store, files, (file, i) => found[i])));
+    }), texts => {
+      if (store !== this._store) return [];
+      this._texts = texts;
+      // The folder changed meanwhile, so look again. Only what is new is read.
+      if (this._files !== list) {
+        this._reading = null;
+        return this._getSheets(store);
+      }
+      return [...texts].map(([file, { text }]) => ({ file, name: displayName(file), text }));
+    });
     if (typeof sheets.then !== 'function') return sheets;
     const reading = this._reading = sheets.finally(() => { if (this._reading === reading) this._reading = null; });
     return reading;
+  }
+
+  // The text of each file, for inSlices. It stops when another folder is chosen.
+  * _readTexts(store, files, read) {
+    const texts = new Map();
+    for (const [i, file] of files.entries()) {
+      if (store !== this._store) break;
+      const found = read(file, i);
+      // An unreadable sheet can still be found by its name.
+      let entry = { stamp: null, text: '' };
+      if (found && found.raw === undefined) entry = this._texts.get(file) || entry;
+      else if (found) {
+        entry.stamp = found.stamp;
+        for (const piece of file.endsWith('.html') ? [found.raw] : markdownPieces(found.raw)) {
+          entry.text += htmlToText(this._toHtml(file, piece, true));
+          yield piece.length;
+        }
+        yield PER_SHEET;
+      }
+      texts.set(file, entry);
+    }
+    return texts;
   }
 
   _getResultsHtml(results) {
@@ -1148,6 +1212,17 @@ ${HIGHLIGHT_CSS}
     if (resultsWanted) say(!count ? 'No matches' : count === 1 ? '1 sheet found' : count + ' sheets found', 400);
     resultsWanted = false;
     restoreFocus();
+  }
+
+  // The first search in a big or remote folder takes a while. Results that are already there stay.
+  function showReading() {
+    const list = byId('results');
+    if (!search || !search.value.trim() || !list.hidden) return;
+    list.innerHTML = '<li class="no-results">Reading your sheets…</li>';
+    list.removeAttribute('role');
+    list.hidden = false;
+    byId('files').hidden = true;
+    say('Reading your sheets', 0);
   }
 
   if (search) {
@@ -1707,6 +1782,7 @@ ${HIGHLIGHT_CSS}
   window.addEventListener('message', e => {
     const msg = e.data;
     if (msg.command === 'results') showResults(msg);
+    if (msg.command === 'reading') showReading();
     if (msg.command === 'focusSearch' && search) { search.focus(); search.select(); keepFocus(search); }
     if (msg.command === 'openFind') { focusFind(); keepFocus(byId('find-input')); }
     if (msg.command === 'checkFocus') setTimeout(() => { if (!document.hasFocus()) vscode.postMessage({ command: 'noFocus' }); }, 200);

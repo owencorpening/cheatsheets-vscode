@@ -46,6 +46,28 @@ function htmlToText(html) {
   return decodeEntities(text);
 }
 
+// A very long Markdown sheet in pieces that each start at a heading, so it needn't be turned into HTML in one go.
+// Not at a # inside a code block or a comment. The pieces together are the sheet.
+const PIECE = 100000; // characters, at least
+function markdownPieces(raw) {
+  if (raw.length <= 2 * PIECE) return [raw];
+  const pieces = [];
+  let start = 0;
+  let fence = null;
+  for (const m of raw.matchAll(/^(?:#{1,6}[ \t]| {0,3}(`{3,}|~{3,})(.*))/gm)) {
+    if (m[1]) {
+      if (!fence) fence = m[1];
+      else if (m[1].startsWith(fence) && !m[2].trim()) fence = null;
+    } else if (!fence && m.index - start >= PIECE) {
+      const piece = raw.slice(start, m.index);
+      if (piece.lastIndexOf('<!--') > piece.lastIndexOf('-->')) continue;
+      pieces.push(piece);
+      start = m.index;
+    }
+  }
+  return [...pieces, raw.slice(start)];
+}
+
 // A short piece of text around a match, split so the match can be highlighted.
 function snippet(text, { start, end }, before = 24, after = 60) {
   const tidy = s => s.replace(/[\s\u0000]*\u0000[\s\u0000]*/g, ' · ').replace(/\s+/g, ' ');
@@ -82,4 +104,4 @@ function searchSheets(sheets, query) {
   return results.sort((a, b) => b.inName - a.inName);
 }
 
-module.exports = { SEPARATOR, INLINE_TAGS, findAll, htmlToText, searchSheets };
+module.exports = { SEPARATOR, INLINE_TAGS, findAll, htmlToText, markdownPieces, searchSheets };
